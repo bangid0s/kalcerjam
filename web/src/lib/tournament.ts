@@ -190,3 +190,55 @@ export function ineligible(rule: Rule, p: { birth_date: string | null; gender: s
   if (rule === "o35" && age < 35) return "age";
   return null;
 }
+
+// ---------- Showcase (score sheet) ----------
+
+export const SHOWCASE_CRITERIA = ["performance", "technique", "choreography", "creativity", "presentation"] as const;
+export type ShowcaseCriterion = (typeof SHOWCASE_CRITERIA)[number];
+export const SHOWCASE_MAX = 20; // per criterion, 5 × 20 = 100
+
+export type ShowcaseSheet = Record<ShowcaseCriterion, number> & {
+  entry_id: Id; judge_id: string; props: number; over_seconds: number; bad_words: number; crashes: number;
+};
+
+/** Deductions on one sheet, per the FDBI form: props -1 each (max -5), -0.5 per second over, per word, per crash. */
+export function showcaseDeduction(s: { props: number; over_seconds: number; bad_words: number; crashes: number }): number {
+  return Math.min(s.props, 5) * 1 + (s.over_seconds + s.bad_words + s.crashes) * 0.5;
+}
+
+export const showcaseTotal = (s: Record<ShowcaseCriterion, number>) => SHOWCASE_CRITERIA.reduce((a, k) => a + s[k], 0);
+
+/** One judge's final for a crew: criteria total minus deductions, never below 0. */
+export const showcaseFinal = (s: ShowcaseSheet) => Math.max(0, showcaseTotal(s) - showcaseDeduction(s));
+
+export type ShowcaseRanked = {
+  entry: Id; judges: number; total: number; deduction: number; final: number;
+  avg: Record<ShowcaseCriterion, number>; rank: number; tied: boolean;
+};
+
+const round2 = (n: number) => Math.round(n * 100) / 100;
+
+/** Rank crews by the average of the judges' finals. Ties break on Performance, then Choreography
+ *  (averages); anything still level shares the rank and is flagged `tied`. Crews nobody scored go last. */
+export function rankShowcase(entries: Id[], sheets: ShowcaseSheet[]): ShowcaseRanked[] {
+  const rows = entries.map((entry) => {
+    const mine = sheets.filter((s) => s.entry_id === entry);
+    const n = mine.length;
+    const mean = (f: (s: ShowcaseSheet) => number) => (n ? round2(mine.reduce((a, s) => a + f(s), 0) / n) : 0);
+    const avg = Object.fromEntries(SHOWCASE_CRITERIA.map((k) => [k, mean((s) => s[k])])) as Record<ShowcaseCriterion, number>;
+    return { entry, judges: n, total: mean(showcaseTotal), deduction: mean(showcaseDeduction), final: mean(showcaseFinal), avg, rank: 0, tied: false };
+  });
+  const key = (r: ShowcaseRanked) => [r.judges ? 1 : 0, r.final, r.avg.performance, r.avg.choreography];
+  rows.sort((x, y) => {
+    const a = key(x), b = key(y);
+    for (let i = 0; i < a.length; i++) if (a[i] !== b[i]) return b[i] - a[i];
+    return x.entry - y.entry;
+  });
+  rows.forEach((r, i) => {
+    const prev = rows[i - 1];
+    const same = prev && key(prev).every((v, k) => v === key(r)[k]);
+    r.rank = same ? prev.rank : i + 1;
+    if (same) { r.tied = true; prev.tied = true; }
+  });
+  return rows;
+}

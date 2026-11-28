@@ -3,6 +3,27 @@
 import { roundCount, roundLabel } from "@/lib/tournament";
 import { entryName, type Battle, type Board, type Category } from "./data";
 
+const PLACES = ["1st", "2nd", "3rd"];
+
+/** Showcase results for the public: the podium only, never scores. */
+export function PodiumView({ board, cat }: { board: Board; cat: Category }) {
+  const podium = cat.podium ?? [];
+  if (!podium.length) return null;
+  return (
+    <div className="rounded-2xl bg-ink-2 p-4 text-paper md:p-6">
+      <p className="display mb-4 text-3xl">{cat.name}</p>
+      <ol className="grid gap-2 sm:grid-cols-3">
+        {podium.map((id, i) => (
+          <li key={id} className={`rounded-xl p-4 ${i === 0 ? "bg-gold text-ink" : "bg-ink text-paper"}`}>
+            <span className="label block text-xs opacity-70">{i === 0 ? "👑 " : ""}{PLACES[i]}</span>
+            <span className="display block break-words text-2xl">{entryName(board, id)}</span>
+          </li>
+        ))}
+      </ol>
+    </div>
+  );
+}
+
 /** Bracket for one category from live data. Winners only — no scores or votes. */
 export function BracketView({ board, cat }: { board: Board; cat: Category }) {
   const size = cat.bracket_size;
@@ -85,6 +106,6 @@ export function SmokeView({ board, cat }: { board: Board; cat: Category }) {
 
 export function battleTitle(board: Board, b: Battle) {
   const cat = board.cats.find((c) => c.slug === b.category);
-  const what = b.kind === "prelim" ? `Prelims · heat ${b.slot}` : b.kind === "smoke" ? `7 to Smoke · exchange ${b.slot}` : roundLabel(cat?.bracket_size ?? 16, b.round);
+  const what = b.kind === "prelim" ? `Prelims · heat ${b.slot}` : b.kind === "showcase" ? `Showcase · No. ${b.slot}` : b.kind === "smoke" ? `7 to Smoke · exchange ${b.slot}` : roundLabel(cat?.bracket_size ?? 16, b.round);
   return `${cat?.name ?? b.category} · ${what}`;
 }

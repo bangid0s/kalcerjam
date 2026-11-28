@@ -1,8 +1,8 @@
 "use client";
 
 import type { ReactNode } from "react";
-import { BOARD_TABLES, entryName, loadBoard, runOrder, useLive } from "@/components/me/data";
-import { BracketView, SmokeView, battleTitle } from "@/components/me/boards";
+import { BOARD_TABLES, entryName, formatOf, isSolo, loadBoard, runOrder, useLive } from "@/components/me/data";
+import { BracketView, PodiumView, SmokeView, battleTitle } from "@/components/me/boards";
 import { SectionTag } from "./bits";
 
 type Copy = { nowLabel: string; nextLabel: string; bracketsTag: string; smokeTag: string; footnote: string; stream: ReactNode };
@@ -15,7 +15,8 @@ export function LiveBoard({ copy, preview }: { copy: Copy; preview: ReactNode })
   const order = runOrder(board);
   const live = order.find((b) => b.status === "live");
   const next = order.filter((b) => b.status === "pending" && (b.a_entry || b.b_entry)).slice(0, 2);
-  const brackets = board.cats.filter((c) => !c.smoke && (c.phase === "bracket" || c.phase === "finished"));
+  const brackets = board.cats.filter((c) => !c.smoke && formatOf(c) !== "showcase" && (c.phase === "bracket" || c.phase === "finished"));
+  const podiums = board.cats.filter((c) => formatOf(c) === "showcase" && c.phase === "finished" && (c.podium ?? []).length > 0);
   const smokes = board.cats.filter((c) => c.smoke && board.smoke.has(c.slug));
   const vs = (a: number | null, b: number | null, solo: boolean) => (solo ? entryName(board, a) : `${entryName(board, a)} vs ${entryName(board, b)}`);
 
@@ -39,13 +40,19 @@ export function LiveBoard({ copy, preview }: { copy: Copy; preview: ReactNode })
             <p className="label text-paper/50">{copy.nextLabel}</p>
             {next.map((m, i) => (
               <p key={m.id} className={i === 0 ? "display mt-3 text-3xl" : "display mt-1 text-xl text-paper/50"}>
-                {vs(m.a_entry, m.b_entry, m.kind === "prelim" && !m.b_entry)}
+                {vs(m.a_entry, m.b_entry, isSolo(m))}
               </p>
             ))}
           </div>
         </div>
         {copy.stream}
       </section>
+
+      {podiums.length > 0 && (
+        <section className="mx-auto mt-24 max-w-7xl space-y-6 px-4 md:mt-32 md:px-8">
+          {podiums.map((c) => <PodiumView key={c.slug} board={board} cat={c} />)}
+        </section>
+      )}
 
       {brackets.length > 0 && (
         <section className="mx-auto mt-24 max-w-7xl space-y-6 px-4 md:mt-32 md:px-8">

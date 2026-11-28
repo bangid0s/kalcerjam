@@ -2,7 +2,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
-  ageOn, bracketSizeFor, firstRound, fromPanel, ineligible, panelIssue, prelimPairs, propagate, rankPrelims, roundLabel, seedOrder,
+  ageOn, bracketSizeFor, rankShowcase, showcaseDeduction, showcaseFinal, firstRound, fromPanel, ineligible, panelIssue, prelimPairs, propagate, rankPrelims, roundLabel, seedOrder,
   smokeApply, smokeBattle, smokeLeaders, smokeStart, tally, type Pairing, type Smoke,
 } from "./tournament.ts";
 
@@ -138,4 +138,32 @@ test("panels: empty and even panels are flagged", () => {
   assert.equal(panelIssue(0), "empty");
   assert.equal(panelIssue(2), "even");
   assert.equal(panelIssue(3), null);
+});
+
+const sheet = (entry_id: number, judge_id: string, c: [number, number, number, number, number], d: Partial<{ props: number; over_seconds: number; bad_words: number; crashes: number }> = {}) => ({
+  entry_id, judge_id, performance: c[0], technique: c[1], choreography: c[2], creativity: c[3], presentation: c[4],
+  props: 0, over_seconds: 0, bad_words: 0, crashes: 0, ...d,
+});
+
+test("showcase: deductions follow the FDBI form", () => {
+  assert.equal(showcaseDeduction({ props: 2, over_seconds: 0, bad_words: 0, crashes: 0 }), 2);
+  assert.equal(showcaseDeduction({ props: 9, over_seconds: 0, bad_words: 0, crashes: 0 }), 5); // props capped at -5
+  assert.equal(showcaseDeduction({ props: 0, over_seconds: 4, bad_words: 1, crashes: 1 }), 3);
+  assert.equal(showcaseFinal(sheet(1, "a", [18, 17, 16, 15, 14], { over_seconds: 3 })), 78.5);
+  assert.equal(showcaseFinal(sheet(1, "a", [1, 1, 1, 1, 1], { props: 5, crashes: 10 })), 0); // never below 0
+});
+
+test("showcase: average of the panel's finals, ties on Performance then Choreography", () => {
+  const ranked = rankShowcase([1, 2, 3, 4], [
+    sheet(1, "a", [18, 18, 18, 18, 18]), sheet(1, "b", [16, 16, 16, 16, 16]),               // 90, 80 → 85
+    sheet(2, "a", [20, 16, 17, 16, 16]), sheet(2, "b", [18, 16, 17, 17, 17], { crashes: 2 }), // 85, 84 → 84.5
+    sheet(3, "a", [16, 18, 17, 17, 17]), sheet(3, "b", [16, 18, 17, 17, 17], { over_seconds: 1 }), // 85, 84.5 → 84.75
+  ]);
+  assert.deepEqual(ranked.map((r) => [r.entry, r.final, r.rank]), [[1, 85, 1], [3, 84.75, 2], [2, 84.5, 3], [4, 0, 4]]);
+  assert.equal(ranked[3].judges, 0);
+
+  const tie = rankShowcase([1, 2], [sheet(1, "a", [15, 20, 15, 15, 15]), sheet(2, "a", [20, 15, 15, 15, 15])]);
+  assert.deepEqual(tie.map((r) => r.entry), [2, 1]); // same 80, crew 2 wins on Performance
+  const level = rankShowcase([1, 2], [sheet(1, "a", [16, 16, 16, 16, 16]), sheet(2, "a", [16, 16, 16, 16, 16])]);
+  assert.deepEqual(level.map((r) => [r.rank, r.tied]), [[1, true], [1, true]]);
 });

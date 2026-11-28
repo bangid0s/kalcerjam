@@ -1,12 +1,12 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { rankPrelims, roundLabel } from "@/lib/tournament";
-import { BOARD_TABLES, PHASES, entryName, loadBoard, must, needsPanel, panelOf, sb, useLive, type Battle, type Board, type Category, type ScoreRow, type Vote } from "./data";
-import { BracketView, SmokeView } from "./boards";
+import { SHOWCASE_CRITERIA, SHOWCASE_MAX, rankPrelims, roundLabel, showcaseDeduction, showcaseTotal, type ShowcaseCriterion } from "@/lib/tournament";
+import { BOARD_TABLES, PHASES, SHOWCASE_DEDUCTIONS, SHOWCASE_LABELS, entryName, loadBoard, must, needsPanel, panelOf, sb, useLive, type Battle, type Board, type Category, type ScoreRow, type ShowcaseRow, type Vote } from "./data";
+import { BracketView, PodiumView, SmokeView } from "./boards";
 import { Card, Notice, Pill, useAction } from "./ui";
 
-type JudgeData = { board: Board; votes: Vote[]; scores: ScoreRow[]; preview: boolean; uid: string };
+type JudgeData = { board: Board; votes: Vote[]; scores: ScoreRow[]; sheets: ShowcaseRow[]; preview: boolean; uid: string };
 type Tab = "judge" | "participants" | "brackets" | "rules";
 
 const buzz = (ms = 12) => { try { navigator.vibrate?.(ms); } catch {} };
@@ -27,13 +27,14 @@ function useWakeLock() {
 export function Judge({ uid, preview, onBecomeJudge }: { uid: string; preview: boolean; onBecomeJudge?: () => void }) {
   useWakeLock();
   const { data, error, reload } = useLive<JudgeData>(async () => {
-    const [board, votes, scores] = await Promise.all([
+    const [board, votes, scores, sheets] = await Promise.all([
       loadBoard(),
       must(sb().from("kj_votes").select("*").eq("judge_id", uid)),
       must(sb().from("kj_scores").select("*").eq("judge_id", uid)),
+      sb().from("kj_showcase_scores").select("*").eq("judge_id", uid), // missing before the showcase migration: empty
     ]);
-    return { board, votes: votes as Vote[], scores: scores as ScoreRow[], preview, uid };
-  }, BOARD_TABLES, 8000);
+    return { board, votes: votes as Vote[], scores: scores as ScoreRow[], sheets: (sheets.data ?? []) as ShowcaseRow[], preview, uid };
+  }, [...BOARD_TABLES, "kj_showcase_scores"], 8000);
   const [tab, setTab] = useState<Tab>("judge");
   const [home, setHome] = useState(0); // bumps when Judge is tapped again: back to step 1
 
@@ -73,7 +74,10 @@ export function Judge({ uid, preview, onBecomeJudge }: { uid: string; preview: b
 }
 
 /** A battle a judge can score or vote on: prelim heats and bracket battles. 7 to Smoke is decided by the team. */
-const judgeable = (b: Battle) => !!b.a_entry && (b.kind === "prelim" || (b.kind === "bracket" && !!b.b_entry));
+const judgeable = (b: Battle) => !!b.a_entry && (isSheet(b) || (b.kind === "bracket" && !!b.b_entry));
+
+/** Scored on a sheet (prelim heats, showcase performances) rather than voted on. */
+const isSheet = (b: Battle) => b.kind === "prelim" || b.kind === "showcase";
 
 /** Is this judge on the category's panel? In preview (a non-judge looking around) every category is shown. */
 const onPanel = (data: JudgeData, slug: string) => data.preview || panelOf(data.board, slug).includes(data.uid);
@@ -82,11 +86,12 @@ const onPanel = (data: JudgeData, slug: string) => data.preview || panelOf(data.
 function orderFor(board: Board, slug: string) {
   return board.battles
     .filter((b) => b.category === slug && judgeable(b))
-    .sort((x, y) => ({ prelim: 0, bracket: 1, smoke: 2 })[x.kind] - ({ prelim: 0, bracket: 1, smoke: 2 })[y.kind] || x.round - y.round || x.slot - y.slot);
+    .sort((x, y) => ({ prelim: 0, bracket: 1, smoke: 2, showcase: 3 })[x.kind] - ({ prelim: 0, bracket: 1, smoke: 2, showcase: 3 })[y.kind] || x.round - y.round || x.slot - y.slot);
 }
 
 /** Has this judge finished their part of the battle? Prelims: both dancers scored. Battles: voted in the current round. */
 function doneByMe(data: JudgeData, b: Battle) {
+  if (b.kind === "showcase") return data.sheets.some((s) => s.entry_id === b.a_entry);
   if (b.kind === "prelim") {
     const mine = new Set(data.scores.map((s) => s.entry_id));
     return [b.a_entry, b.b_entry].every((id) => !id || mine.has(id));
@@ -95,7 +100,7 @@ function doneByMe(data: JudgeData, b: Battle) {
 }
 
 const itemLabel = (cat: Category | undefined, b: Battle, n?: number) =>
-  b.kind === "prelim" ? `Heat ${b.slot}${n ? ` of ${n}` : ""}` : b.kind === "smoke" ? `Exchange ${b.slot}` : roundLabel(cat?.bracket_size ?? 16, b.round);
+  b.kind === "prelim" ? `Heat ${b.slot}${n ? ` of ${n}` : ""}` : b.kind === "showcase" ? `No. ${b.slot}${n ? ` of ${n}` : ""}` : b.kind === "smoke" ? `Exchange ${b.slot}` : roundLabel(cat?.bracket_size ?? 16, b.round);
 
 /** Judging in three steps: pick a category → pick a battle from the running order → score it → next. */
 function JudgeNow({ data, uid, reload, home }: { data: JudgeData; uid: string; reload: () => Promise<void>; home: number }) {
@@ -112,7 +117,7 @@ function JudgeNow({ data, uid, reload, home }: { data: JudgeData; uid: string; r
   const list = cat ? orderFor(board, cat.slug) : [];
   let current = item != null ? board.battles.find((b) => b.id === item) ?? null : null;
   // Following the stage: when the battle you voted on is decided and the next one in this category goes live, move to it.
-  if (follow && live && cat && live.category === cat.slug && live.kind !== "prelim" && current?.id !== live.id && current?.status !== "live") current = live;
+  if (follow && live && cat && live.category === cat.slug && !isSheet(live) && current?.id !== live.id && current?.status !== "live") current = live;
 
   const open = (s: string, b: Battle | null, followLive = false) => { buzz(); setSlug(s); setItem(b?.id ?? null); setFollow(followLive); window.scrollTo(0, 0); };
   const toList = () => { buzz(); setItem(null); setFollow(false); window.scrollTo(0, 0); };
@@ -136,7 +141,7 @@ function JudgeNow({ data, uid, reload, home }: { data: JudgeData; uid: string; r
   // ---------- Step 1: categories ----------
   if (!cat) {
     const mine = board.cats.filter((c) => needsPanel(c) && onPanel(data, c.slug));
-    const active = mine.filter((c) => c.phase === "prelims" || c.phase === "bracket");
+    const active = mine.filter((c) => c.phase === "prelims" || c.phase === "bracket" || c.phase === "showcase");
     const rest = mine.filter((c) => !active.includes(c));
     const liveCat = live ? board.cats.find((c) => c.slug === live.category) : undefined;
     const liveMine = !!live && judgeable(live) && onPanel(data, live.category);
@@ -153,7 +158,7 @@ function JudgeNow({ data, uid, reload, home }: { data: JudgeData; uid: string; r
           </div>
         )}
         {live && liveMine && (
-          <button onClick={() => open(live.category, live, live.kind !== "prelim")} className="flex w-full items-center gap-3 rounded-3xl bg-stamp p-4 text-left text-white active:scale-[.99]">
+          <button onClick={() => open(live.category, live, !isSheet(live))} className="flex w-full items-center gap-3 rounded-3xl bg-stamp p-4 text-left text-white active:scale-[.99]">
             <span className="h-3 w-3 shrink-0 animate-pulse rounded-full bg-white" />
             <span className="min-w-0 flex-1">
               <span className="block text-xs font-bold uppercase tracking-wide">On stage now · {board.cats.find((c) => c.slug === live.category)?.name} · {itemLabel(board.cats.find((c) => c.slug === live.category), live)}</span>
@@ -176,7 +181,7 @@ function JudgeNow({ data, uid, reload, home }: { data: JudgeData; uid: string; r
             const items = orderFor(board, c.slug);
             const done = items.filter((b) => doneByMe(data, b)).length;
             const isLive = live?.category === c.slug;
-            const sub = c.phase === "prelims" ? `Prelims · you scored ${done}/${items.length} heats` : `Bracket · ${items.filter((b) => b.status === "done").length}/${items.length} battles decided`;
+            const sub = c.phase === "prelims" ? `Prelims · you scored ${done}/${items.length} heats` : c.phase === "showcase" ? `Showcase · you scored ${done}/${items.length} crews` : `Bracket · ${items.filter((b) => b.status === "done").length}/${items.length} battles decided`;
             return (
               <li key={c.slug}>
                 <button onClick={() => open(c.slug, null)} className={`flex min-h-20 w-full items-center gap-3 rounded-3xl p-4 text-left active:bg-kj ${isLive ? "bg-white ring-4 ring-stamp" : "bg-white"}`}>
@@ -185,7 +190,7 @@ function JudgeNow({ data, uid, reload, home }: { data: JudgeData; uid: string; r
                     <span className="block text-sm text-ink/60">{sub}</span>
                   </span>
                   {isLive && <Pill tone="live">LIVE</Pill>}
-                  {c.phase === "prelims" && items.length > 0 && done === items.length && <Pill tone="ok">✓ All scored</Pill>}
+                  {(c.phase === "prelims" || c.phase === "showcase") && items.length > 0 && done === items.length && <Pill tone="ok">✓ All scored</Pill>}
                   <span className="text-2xl">›</span>
                 </button>
               </li>
@@ -208,19 +213,21 @@ function JudgeNow({ data, uid, reload, home }: { data: JudgeData; uid: string; r
   // ---------- Step 3: score / vote ----------
   if (current) {
     const idx = list.findIndex((b) => b.id === current!.id);
-    const nextOpen = list.slice(idx + 1).find((b) => !doneByMe(data, b) && (b.kind === "prelim" || b.status !== "done")) ?? list.find((b) => !doneByMe(data, b) && b.id !== current!.id && (b.kind === "prelim" || b.status !== "done"));
+    const nextOpen = list.slice(idx + 1).find((b) => !doneByMe(data, b) && (isSheet(b) || b.status !== "done")) ?? list.find((b) => !doneByMe(data, b) && b.id !== current!.id && (isSheet(b) || b.status !== "done"));
     const prev = list[idx - 1];
     const next = list[idx + 1];
-    const go = (b: Battle | undefined) => b && open(cat.slug, b, b.kind !== "prelim" && b.status === "live");
-    const heats = list.filter((b) => b.kind === "prelim").length;
+    const go = (b: Battle | undefined) => b && open(cat.slug, b, !isSheet(b) && b.status === "live");
+    const heats = list.filter((b) => b.kind === current!.kind).length;
     return (
       <div className="space-y-3">
         {crumbs}
         <div className="flex items-center justify-between gap-2">
           <button onClick={toList} className="h-11 rounded-full bg-white px-4 font-bold">‹ {cat.name}</button>
-          <p className="text-right text-sm font-semibold text-ink/60">{itemLabel(cat, current, current.kind === "prelim" ? heats : undefined)}</p>
+          <p className="text-right text-sm font-semibold text-ink/60">{itemLabel(cat, current, isSheet(current) ? heats : undefined)}</p>
         </div>
-        {current.kind === "prelim"
+        {current.kind === "showcase"
+          ? <ShowcaseScorer key={current.id} slot={current} data={data} uid={uid} reload={reload} isLive={current.status === "live"} />
+          : current.kind === "prelim"
           ? <PrelimScorer key={current.id} heat={current} data={data} uid={uid} reload={reload} isLive={current.status === "live"} />
           : current.status === "live"
             ? <VotePad key={`${current.id}-${current.vote_round}`} battle={current} data={data} uid={uid} reload={reload} />
@@ -230,10 +237,10 @@ function JudgeNow({ data, uid, reload, home }: { data: JudgeData; uid: string; r
           <button disabled={!prev} onClick={() => go(prev)} className="h-14 rounded-2xl bg-white px-4 font-bold disabled:opacity-30" aria-label="Previous">‹</button>
           {nextOpen ? (
             <button onClick={() => go(nextOpen)} className={`h-14 rounded-2xl px-4 font-black ${doneByMe(data, current) ? "bg-kj text-ink" : "bg-white text-ink"}`}>
-              Next to {nextOpen.kind === "prelim" ? "score" : "vote"}: {itemLabel(cat, nextOpen)} ›
+              Next to {isSheet(nextOpen) ? "score" : "vote"}: {itemLabel(cat, nextOpen)} ›
             </button>
           ) : (
-            <button onClick={toList} className="h-14 rounded-2xl bg-kj px-4 font-black text-ink">{current.kind === "prelim" ? "✓ All heats scored · back to list" : "Back to the battle list"}</button>
+            <button onClick={toList} className="h-14 rounded-2xl bg-kj px-4 font-black text-ink">{current.kind === "showcase" ? "✓ All crews scored · back to list" : isSheet(current) ? "✓ All heats scored · back to list" : "Back to the battle list"}</button>
           )}
           <button disabled={!next} onClick={() => go(next)} className="h-14 rounded-2xl bg-white px-4 font-bold disabled:opacity-30" aria-label="Next">›</button>
         </div>
@@ -242,7 +249,7 @@ function JudgeNow({ data, uid, reload, home }: { data: JudgeData; uid: string; r
   }
 
   // ---------- Step 2: battle order ----------
-  const first = list.find((b) => b.status === "live") ?? list.find((b) => !doneByMe(data, b) && (b.kind === "prelim" || b.status !== "done"));
+  const first = list.find((b) => b.status === "live") ?? list.find((b) => !doneByMe(data, b) && (isSheet(b) || b.status !== "done"));
   const rounds = [...new Set(list.map((b) => `${b.kind}:${b.round}`))];
   return (
     <div className="space-y-3">
@@ -253,12 +260,12 @@ function JudgeNow({ data, uid, reload, home }: { data: JudgeData; uid: string; r
       </div>
       <p className="display text-4xl leading-none">{cat.name}</p>
       {first ? (
-        <button onClick={() => open(cat.slug, first, first.kind !== "prelim")} className="flex h-16 w-full items-center justify-between rounded-2xl bg-ink px-5 text-paper active:scale-[.99]">
+        <button onClick={() => open(cat.slug, first, !isSheet(first))} className="flex h-16 w-full items-center justify-between rounded-2xl bg-ink px-5 text-paper active:scale-[.99]">
           <span className="text-left text-sm font-bold text-paper/70">{first.status === "live" ? "On stage now" : "Start with"}<span className="display block text-2xl text-paper">{itemLabel(cat, first)}</span></span>
-          <span className="text-lg font-black text-kj">{first.kind === "prelim" ? "Score" : "Vote"} ›</span>
+          <span className="text-lg font-black text-kj">{isSheet(first) ? "Score" : "Vote"} ›</span>
         </button>
       ) : (
-        <Notice kind="ok">{cat.phase === "prelims" ? "You've scored every heat. You can still tap one to change a score." : "Nothing to vote on right now. The next battle appears here when the team calls it."}</Notice>
+        <Notice kind="ok">{cat.phase === "showcase" ? "You've scored every crew. You can still tap one to change a score." : cat.phase === "prelims" ? "You've scored every heat. You can still tap one to change a score." : "Nothing to vote on right now. The next battle appears here when the team calls it."}</Notice>
       )}
       {list.length === 0 && <p className="text-ink/60">No battles drawn yet.</p>}
       {rounds.map((r) => {
@@ -270,17 +277,17 @@ function JudgeNow({ data, uid, reload, home }: { data: JudgeData; uid: string; r
             <ol className="space-y-2">
               {rows.map((b) => {
                 const mine = doneByMe(data, b);
-                const status = b.status === "live" ? <Pill tone="live">LIVE{b.kind !== "prelim" ? " · vote" : ""}</Pill>
-                  : b.kind === "prelim" ? (mine ? <Pill tone="ok">✓ Scored</Pill> : <Pill tone="warn">To score</Pill>)
+                const status = b.status === "live" ? <Pill tone="live">LIVE{!isSheet(b) ? " · vote" : ""}</Pill>
+                  : isSheet(b) ? (mine ? <Pill tone="ok">✓ Scored</Pill> : <Pill tone="warn">To score</Pill>)
                   : b.status === "done" ? <Pill>Done</Pill> : <Pill>Upcoming</Pill>;
-                const winner = b.kind !== "prelim" && b.winner_entry ? entryName(board, b.winner_entry) : null;
+                const winner = !isSheet(b) && b.winner_entry ? entryName(board, b.winner_entry) : null;
                 return (
                   <li key={b.id}>
-                    <button onClick={() => open(cat.slug, b, b.kind !== "prelim" && b.status === "live")}
-                      className={`flex min-h-16 w-full items-center gap-3 rounded-2xl px-4 py-3 text-left active:bg-kj ${b.status === "live" ? "bg-white ring-2 ring-stamp" : mine && b.kind === "prelim" ? "bg-white/60" : "bg-white"}`}>
+                    <button onClick={() => open(cat.slug, b, !isSheet(b) && b.status === "live")}
+                      className={`flex min-h-16 w-full items-center gap-3 rounded-2xl px-4 py-3 text-left active:bg-kj ${b.status === "live" ? "bg-white ring-2 ring-stamp" : mine && isSheet(b) ? "bg-white/60" : "bg-white"}`}>
                       <span className="min-w-0 flex-1">
                         <span className="block text-xs text-ink/55">{itemLabel(cat, b)}</span>
-                        <b className="block truncate">{entryName(board, b.a_entry)}{b.b_entry ? ` vs ${entryName(board, b.b_entry)}` : " (solo)"}</b>
+                        <b className="block truncate">{entryName(board, b.a_entry)}{b.b_entry ? ` vs ${entryName(board, b.b_entry)}` : b.kind === "showcase" ? "" : " (solo)"}</b>
                         {winner && <span className="block text-xs text-ink/60">Winner: {winner}</span>}
                       </span>
                       {status}
@@ -407,6 +414,86 @@ function PrelimScorer({ heat, data, uid, reload, isLive = false }: { heat: Battl
   );
 }
 
+type Sheet = Record<ShowcaseCriterion, number> & { props: number; over_seconds: number; bad_words: number; crashes: number };
+const blankSheet = (): Sheet => ({ performance: 0, technique: 0, choreography: 0, creativity: 0, presentation: 0, props: 0, over_seconds: 0, bad_words: 0, crashes: 0 });
+const fmt = (n: number) => (Number.isInteger(n) ? String(n) : n.toFixed(1));
+
+/** Showcase score sheet: five criteria on 1–20 pads, then deduction counters, then save. */
+function ShowcaseScorer({ slot, data, uid, reload, isLive = false }: { slot: Battle; data: JudgeData; uid: string; reload: () => Promise<void>; isLive?: boolean }) {
+  const { board } = data;
+  const id = slot.a_entry!;
+  const saved = data.sheets.find((s) => s.entry_id === id);
+  const [v, setV] = useState<Sheet>(() => (saved ? { ...blankSheet(), ...Object.fromEntries(Object.keys(blankSheet()).map((k) => [k, saved[k as keyof Sheet]])) } : blankSheet()));
+  const { busy, run, note } = useAction();
+  const cat = board.cats.find((c) => c.slug === slot.category);
+  const locked = cat?.phase !== "showcase";
+  const complete = SHOWCASE_CRITERIA.every((k) => v[k] > 0);
+  const changed = !saved || (Object.keys(v) as (keyof Sheet)[]).some((k) => saved[k] !== v[k]);
+  const total = showcaseTotal(v);
+  const ded = showcaseDeduction(v);
+  const final = Math.max(0, total - ded);
+
+  const set = (k: keyof Sheet, n: number) => { buzz(); setV({ ...v, [k]: n }); };
+  const save = () => run(async () => {
+    await must(sb().from("kj_showcase_scores").upsert({ entry_id: id, judge_id: uid, battle_id: slot.id, ...v }));
+    buzz(30);
+    await reload();
+  });
+
+  return (
+    <div className="space-y-3">
+      {isLive && <p className="flex items-center gap-2 text-sm font-bold text-stamp"><span className="h-2.5 w-2.5 animate-pulse rounded-full bg-stamp" />On stage now</p>}
+      <p className="display rounded-2xl bg-ink px-4 py-3 text-3xl text-paper">{entryName(board, id)}{saved && <span className="block text-xs font-bold text-kj">✓ Saved · {fmt(Math.max(0, showcaseTotal(saved) - showcaseDeduction(saved)))}</span>}</p>
+      {locked && <Notice kind="err">Scores are locked for this category.</Notice>}
+
+      {SHOWCASE_CRITERIA.map((k) => (
+        <section key={k} className="rounded-3xl bg-white p-3">
+          <div className="mb-1 flex items-baseline justify-between gap-2 px-1">
+            <p className="display text-2xl">{SHOWCASE_LABELS[k].name}</p>
+            <p className="display shrink-0 text-3xl">{v[k] || "–"}<span className="text-base text-ink/40">/{SHOWCASE_MAX}</span></p>
+          </div>
+          <p className="mb-2 px-1 text-xs text-ink/55">{SHOWCASE_LABELS[k].hint}</p>
+          <div className="grid grid-cols-5 gap-1.5 sm:grid-cols-10">
+            {Array.from({ length: SHOWCASE_MAX }, (_, i) => i + 1).map((n) => (
+              <button key={n} disabled={locked} onClick={() => set(k, n)} aria-pressed={v[k] === n} aria-label={`${SHOWCASE_LABELS[k].name} ${n}`}
+                className={`h-12 rounded-xl text-lg font-black transition-transform active:scale-95 disabled:opacity-40 ${v[k] === n ? "bg-kj text-ink ring-2 ring-ink" : "bg-paper text-ink"}`}>{n}</button>
+            ))}
+          </div>
+        </section>
+      ))}
+
+      <section className="rounded-3xl bg-white p-3">
+        <p className="display px-1 text-2xl">Deductions</p>
+        <p className="mb-2 px-1 text-xs text-ink/55">Count what you saw. Leave at 0 if nothing.</p>
+        <ul className="divide-y divide-ink/10">
+          {SHOWCASE_DEDUCTIONS.map((x) => (
+            <li key={x.key} className="flex items-center gap-2 py-2">
+              <span className="min-w-0 flex-1 px-1"><b className="block">{x.name}</b><span className="text-xs text-ink/55">{x.rule}</span></span>
+              <button disabled={locked || v[x.key] <= 0} onClick={() => set(x.key, v[x.key] - 1)} className="h-12 w-12 rounded-xl bg-paper text-2xl font-black disabled:opacity-30" aria-label={`Less ${x.name}`}>−</button>
+              <input type="number" inputMode="numeric" min={0} max={x.max} value={v[x.key]} disabled={locked} aria-label={x.name}
+                onChange={(e) => set(x.key, Math.max(0, Math.min(x.max, Math.floor(Number(e.target.value) || 0))))}
+                className="h-12 w-16 rounded-xl border-2 border-ink/15 text-center text-xl font-black" />
+              <button disabled={locked || v[x.key] >= x.max} onClick={() => set(x.key, v[x.key] + 1)} className="h-12 w-12 rounded-xl bg-paper text-2xl font-black disabled:opacity-30" aria-label={`More ${x.name}`}>+</button>
+            </li>
+          ))}
+        </ul>
+      </section>
+      {note}
+
+      <div className="sticky bottom-20 z-30">
+        <button disabled={locked || !complete || !changed || busy} onClick={save}
+          className="flex h-16 w-full items-center justify-between rounded-2xl bg-ink px-5 text-paper shadow-xl disabled:bg-ink/40">
+          <span className="text-left">
+            <span className="display text-3xl">{fmt(final)}<span className="text-base text-paper/50">/100</span></span>
+            {ded > 0 && <span className="block text-xs text-paper/60">{total} − {fmt(ded)}</span>}
+          </span>
+          <span className="text-lg font-black">{busy ? "Saving…" : !complete ? "Score all five" : saved && !changed ? "Saved ✓" : saved ? "Update score" : "Save score"}</span>
+        </button>
+      </div>
+    </div>
+  );
+}
+
 /** Battle vote: two huge buttons and an extra-round button between them. */
 function VotePad({ battle, data, uid, reload }: { battle: Battle; data: JudgeData; uid: string; reload: () => Promise<void> }) {
   const { board } = data;
@@ -486,11 +573,13 @@ function Participants({ board }: { board: Board }) {
 
 function Brackets({ board }: { board: Board }) {
   const smoke = board.cats.filter((c) => c.smoke && board.smoke.has(c.slug));
-  const brackets = board.cats.filter((c) => !c.smoke && (c.phase === "bracket" || c.phase === "finished"));
-  if (!smoke.length && !brackets.length) return <Card title="No brackets yet"><p className="text-ink/60">Brackets appear here once the team locks prelim scores.</p></Card>;
+  const brackets = board.cats.filter((c) => !c.smoke && c.format !== "showcase" && (c.phase === "bracket" || c.phase === "finished"));
+  const podiums = board.cats.filter((c) => c.format === "showcase" && c.phase === "finished");
+  if (!smoke.length && !brackets.length && !podiums.length) return <Card title="No brackets yet"><p className="text-ink/60">Brackets appear here once the team locks prelim scores.</p></Card>;
   return (
     <div className="space-y-6">
       {smoke.map((c) => <SmokeView key={c.slug} board={board} cat={c} />)}
+      {podiums.map((c) => <PodiumView key={c.slug} board={board} cat={c} />)}
       {brackets.map((c) => <BracketView key={c.slug} board={board} cat={c} />)}
     </div>
   );
@@ -505,6 +594,7 @@ function Rules() {
     ["Top 16", "The best 16 (or fewer, by category size) are seeded 1 vs 16, 8 vs 9 and so on, so the top seeds can only meet late. Missing seeds become byes."],
     ["Battles", "From Top 16 to the final, judges vote A or B on their phones, the digital hand-raise. A majority of the panel wins."],
     ["Split", "If no side has a majority once everyone has voted (or you vote Extra round), the team calls an extra round and you vote again."],
+    ["Showcase", "Dance competition: each crew performs once. Score Performance, Technique, Choreography, Creativity and Presentation from 1 to 20 each (max 100), then count deductions: illegal props −1 each (max −5), −0.5 per second over time, per offensive word and per sync error or crash. The result is the average of the panel's finals; ties break on Performance, then Choreography."],
     ["7 to Smoke", "No prelims and no judge votes: the team calls the winner of every exchange on stage. The winner stays on the floor and gets a point; the loser goes to the back of the line. First to 7 is King. If time runs out, most points wins."],
     ["Privacy", "Your scores and votes are only seen by the event team. The public sees winners only. Dancers see their own prelim scores after the event, without judge names."],
     ["Final call", "The team confirms every result on stage. They can override for walkovers, injuries or a manual hand-raise if phones fail."],

@@ -3,30 +3,35 @@
 import { useState } from "react";
 import {
   bracketSizeFor, firstRound, nextSlot, prelimPairs, propagate, rankPrelims, roundCount, roundLabel,
-  fromPanel, smokeApply, smokeBattle, smokeLeaders, smokeStart, type Pairing, type Smoke,
+  fromPanel, rankShowcase, smokeApply, smokeBattle, smokeLeaders, smokeStart, type Pairing, type Smoke,
 } from "@/lib/tournament";
-import { entryName, formatOf, loadBoard, must, needsPanel, panelOf, runOrder, sb, tallyFor, useLive, FORMATS, PHASES, type Battle, type Board, type Category, type Entry, type Payment, type ScoreRow, type Vote } from "./data";
+import { entryName, formatOf, loadBoard, must, needsPanel, panelOf, runOrder, sb, tallyFor, useLive, FORMATS, PHASES, SHOWCASE_LABELS, type Battle, type Board, type Category, type Entry, type Payment, type ScoreRow, type ShowcaseRow, type Vote } from "./data";
 import { BracketView, SmokeView } from "./boards";
 import { Btn, Card, Notice, Pill, useAction } from "./ui";
 import { Categories } from "./Categories";
 import { PanelEditor, PanelsOverview, judgeName } from "./Panels";
 
 export type JudgeInfo = { id: string; name: string; stage_name: string; email: string | null };
-export type CompData = { board: Board; entries: Entry[]; payments: Payment[]; scores: ScoreRow[]; votes: Vote[]; judges: JudgeInfo[] };
+export type CompData = { board: Board; entries: Entry[]; payments: Payment[]; scores: ScoreRow[]; votes: Vote[]; judges: JudgeInfo[]; showcase: ShowcaseRow[] };
 
 export async function loadComp(): Promise<CompData> {
-  const [board, entries, payments, scores, votes, judges] = await Promise.all([
+  const [board, entries, payments, scores, votes, judges, showcase] = await Promise.all([
     loadBoard(),
     must(sb().from("kj_entries").select("*").order("id")),
     must(sb().from("kj_payments").select("*")),
     must(sb().from("kj_scores").select("*")),
     must(sb().from("kj_votes").select("*")),
     must(sb().from("kj_profiles").select("id, name, stage_name, email").eq("role", "judge").order("stage_name")),
+    // Before the showcase migration the table is missing: treat it as empty so the rest still works.
+    sb().from("kj_showcase_scores").select("*"),
   ]);
-  return { board, entries: entries as Entry[], payments: payments as Payment[], scores: scores as ScoreRow[], votes: votes as Vote[], judges: judges as JudgeInfo[] };
+  return {
+    board, entries: entries as Entry[], payments: payments as Payment[], scores: scores as ScoreRow[], votes: votes as Vote[],
+    judges: judges as JudgeInfo[], showcase: (showcase.data ?? []) as ShowcaseRow[],
+  };
 }
 
-export const COMP_TABLES = ["kj_battles", "kj_smoke", "kj_categories", "kj_votes", "kj_scores", "kj_entries", "kj_category_judges"];
+export const COMP_TABLES = ["kj_battles", "kj_smoke", "kj_categories", "kj_votes", "kj_scores", "kj_entries", "kj_category_judges", "kj_showcase_scores"];
 
 /** Strict panels: a category that is scored or voted on can't start until it has at least one judge. */
 export async function assertPanel(cat: Category) {
@@ -112,16 +117,17 @@ function CategoryPanel({ d, cat, isAdmin, reload }: { d: CompData; cat: Category
   });
 
   const reset = () => {
-    if (!confirm(`Reset ${cat.name}? This deletes its heats, scores, votes, bracket and 7 to Smoke board, and puts it back to registration. Entries and payments stay.`)) return;
+    if (!confirm(`Reset ${cat.name}? This deletes its running order, heats, scores, votes, bracket and 7 to Smoke board, and puts it back to registration. Entries and payments stay.`)) return;
     go(async () => {
       const ids = all.map((e) => e.id);
       await must(sb().from("kj_battles").delete().eq("category", cat.slug));
       await must(sb().from("kj_smoke").delete().eq("category", cat.slug));
       if (ids.length) {
         await must(sb().from("kj_scores").delete().in("entry_id", ids));
+        if (formatOf(cat) === "showcase") await must(sb().from("kj_showcase_scores").delete().in("entry_id", ids));
         await must(sb().from("kj_entries").update({ seed: null }).in("id", ids));
       }
-      await must(sb().from("kj_categories").update({ phase: "setup", results_published: false }).eq("slug", cat.slug));
+      await must(sb().from("kj_categories").update({ phase: "setup", results_published: false, ...(formatOf(cat) === "showcase" ? { podium: [] } : {}) }).eq("slug", cat.slug));
       await log("category.reset", { category: cat.slug });
     }, "Category reset.");
   };
@@ -136,7 +142,7 @@ function CategoryPanel({ d, cat, isAdmin, reload }: { d: CompData; cat: Category
         <div className="grid gap-3 text-sm sm:grid-cols-2 lg:grid-cols-4">
           <Toggle label="Registration open" on={cat.registration_open} onClick={() => setCat({ registration_open: !cat.registration_open })} disabled={busy} />
           <Toggle label="Dancers can see their scores" on={cat.results_published} onClick={() => setCat({ results_published: !cat.results_published })} disabled={busy} />
-          {cat.smoke ? (
+          {formatOf(cat) === "showcase" ? null : cat.smoke ? (
             <NumberSetting label="Points to win" value={cat.smoke_target} min={1} max={20} disabled={busy || cat.phase === "smoke"} onSave={(v) => setCat({ smoke_target: v })} />
           ) : (
             <label className="flex items-center gap-2"><span className="font-semibold">Max bracket</span>
@@ -154,6 +160,11 @@ function CategoryPanel({ d, cat, isAdmin, reload }: { d: CompData; cat: Category
         <div className="mt-4 flex flex-wrap gap-2">
           {cat.phase === "setup" && formatOf(cat) === "smoke" && (
             <SmokeLineup d={d} cat={cat} pool={smokePool(d, cat)} reload={reload} label={`Set line-up → start 7 to Smoke (${conf.length})`} />
+          )}
+          {cat.phase === "setup" && formatOf(cat) === "showcase" && (
+            <SmokeLineup d={d} cat={cat} pool={shuffle(conf.map((e) => e.id))} reload={reload} label={`Set running order → start showcase (${conf.length})`}
+              title="Showcase running order" lead="Crews perform in this order (No. 1 first). Reorder, then start." startLabel="Start showcase"
+              onStart={(order) => startShowcase(cat, order)} min={1} />
           )}
           {cat.phase === "setup" && formatOf(cat) === "prelims_bracket" && (
             <>
@@ -173,7 +184,8 @@ function CategoryPanel({ d, cat, isAdmin, reload }: { d: CompData; cat: Category
       </Card>
 
       {cat.phase === "prelims" && <Prelims d={d} cat={cat} reload={reload} />}
-      {(cat.phase === "bracket" || (cat.phase === "finished" && !cat.smoke)) && <BracketRun d={d} cat={cat} reload={reload} />}
+      {(cat.phase === "bracket" || (cat.phase === "finished" && !cat.smoke && formatOf(cat) !== "showcase")) && <BracketRun d={d} cat={cat} reload={reload} />}
+      {(cat.phase === "showcase" || (cat.phase === "finished" && formatOf(cat) === "showcase")) && <ShowcaseRun d={d} cat={cat} reload={reload} />}
       {(cat.phase === "smoke" || (cat.phase === "finished" && cat.smoke)) && <SmokeRun d={d} cat={cat} reload={reload} />}
     </div>
   );
@@ -398,20 +410,23 @@ function BattleRow({ d, b, busy, onStage, decide, extra }: { d: CompData; b: Bat
 
 // ---------------- 7 to Smoke ----------------
 
-function SmokeLineup({ d, cat, pool, reload, label }: { d: CompData; cat: Category; pool: number[]; reload: () => Promise<void>; label: string }) {
+function SmokeLineup({ d, cat, pool, reload, label, title = "7 to Smoke line-up", lead = "First in line holds the floor; the second challenges. Reorder, then start.", startLabel = "Start 7 to Smoke", onStart, min = 2 }: {
+  d: CompData; cat: Category; pool: number[]; reload: () => Promise<void>; label: string;
+  title?: string; lead?: string; startLabel?: string; onStart?: (order: number[]) => Promise<void>; min?: number;
+}) {
   const [open, setOpen] = useState(false);
   const [order, setOrder] = useState<number[]>(pool);
   const { busy, run, note } = useAction();
   const move = (i: number, dir: -1 | 1) => { const a = [...order]; [a[i], a[i + dir]] = [a[i + dir], a[i]]; setOrder(a); };
   const start = () => run(async () => {
-    await startSmoke(cat, order);
+    await (onStart ? onStart(order) : startSmoke(cat, order));
     await reload();
   });
   if (!open) return <Btn kind="ink" onClick={() => { setOrder(pool); setOpen(true); }}>{label}</Btn>;
   return (
     <div className="w-full rounded-xl bg-paper p-4">
-      <p className="font-bold">7 to Smoke line-up</p>
-      <p className="text-sm text-ink/60">First in line holds the floor; the second challenges. Reorder, then start.</p>
+      <p className="font-bold">{title}</p>
+      <p className="text-sm text-ink/60">{lead}</p>
       <ol className="mt-2 space-y-1">
         {order.map((id, i) => (
           <li key={id} className="flex items-center gap-2 rounded bg-white px-2 py-1">
@@ -425,7 +440,7 @@ function SmokeLineup({ d, cat, pool, reload, label }: { d: CompData; cat: Catego
       </ol>
       <div className="mt-3 flex flex-wrap gap-2">
         <Btn kind="ghost" onClick={() => setOrder(shuffle(order))}>Shuffle</Btn>
-        <Btn disabled={busy || order.length < 2} onClick={start}>Start 7 to Smoke ({order.length})</Btn>
+        <Btn disabled={busy || order.length < min} onClick={start}>{startLabel} ({order.length})</Btn>
         <Btn kind="ghost" onClick={() => setOpen(false)}>Cancel</Btn>
       </div>
       {note && <div className="mt-2">{note}</div>}
@@ -594,7 +609,115 @@ export const extraRound = (b: Battle) => must(sb().from("kj_battles").update({ v
 
 /** Battles ready to call, in running order (both dancers known, or a solo prelim heat). */
 export function readyQueue(d: CompData, only?: string): Battle[] {
-  return runOrder(d.board).filter((b) => b.status === "pending" && (!only || b.category === only) && !!b.a_entry && (!!b.b_entry || b.kind === "prelim"));
+  return runOrder(d.board).filter((b) => b.status === "pending" && (!only || b.category === only) && !!b.a_entry && (!!b.b_entry || b.kind === "prelim" || b.kind === "showcase"));
+}
+
+// ---------------- Showcase ----------------
+
+/** Running order: one stage slot per crew (No. 1 = slot 1). */
+export async function startShowcase(cat: Category, order: number[]) {
+  if (!order.length) throw new Error("Need at least 1 crew.");
+  await assertPanel(cat);
+  await must(sb().from("kj_battles").delete().eq("category", cat.slug).eq("kind", "showcase"));
+  await must(sb().from("kj_battles").insert(order.map((id, i) => ({ category: cat.slug, kind: "showcase", round: 1, slot: i + 1, a_entry: id }))));
+  await must(sb().from("kj_categories").update({ phase: "showcase", podium: [] }).eq("slug", cat.slug));
+  await log("showcase.start", { category: cat.slug, order });
+}
+
+/** Showcase ranking from the current panel's score sheets. */
+export function showcaseStanding(d: CompData, cat: Category) {
+  const slots = d.board.battles.filter((b) => b.category === cat.slug && b.kind === "showcase").sort((x, y) => x.slot - y.slot);
+  const ids = slots.map((b) => b.a_entry).filter((x): x is number => !!x);
+  const seats = panelOf(d.board, cat.slug);
+  const sheets = fromPanel(d.showcase, seats).filter((s) => ids.includes(s.entry_id));
+  const ranked = rankShowcase(ids, sheets);
+  const panel = Math.max(seats.length, 1);
+  const missing = ranked.filter((r) => r.judges < panel).length;
+  const podiumTie = !!(ranked[2] && ranked[3] && ranked[2].rank === ranked[3].rank);
+  return { slots, ids, sheets, ranked, panel, seats, missing, podiumTie };
+}
+
+/** Lock the scores: the top 3 become the public podium and the category is finished. */
+export async function lockShowcase(d: CompData, cat: Category) {
+  const { ranked } = showcaseStanding(d, cat);
+  const podium = ranked.filter((r) => r.judges > 0).slice(0, 3).map((r) => r.entry);
+  if (!podium.length) throw new Error("No crew has been scored yet.");
+  await must(sb().from("kj_battles").update({ status: "done" }).eq("category", cat.slug).eq("kind", "showcase"));
+  await must(sb().from("kj_categories").update({ phase: "finished", podium }).eq("slug", cat.slug));
+  await log("showcase.lock", { category: cat.slug, podium, ranking: ranked.map((r) => [r.entry, r.final]) });
+}
+
+const fmt = (n: number) => (Number.isInteger(n) ? String(n) : n.toFixed(2).replace(/0$/, ""));
+
+function ShowcaseRun({ d, cat, reload }: { d: CompData; cat: Category; reload: () => Promise<void> }) {
+  const { busy, run, note } = useAction();
+  const { slots, ranked, panel, seats, missing, podiumTie } = showcaseStanding(d, cat);
+  const go = (fn: () => Promise<unknown>, ok?: string) => run(async () => { await fn(); await reload(); }, ok);
+  const finished = cat.phase === "finished";
+  const lock = () => {
+    const warn = [missing ? `${missing} crew(s) don't have a score sheet from every judge yet.` : "", podiumTie ? "There's a tie for 3rd place (lower entry goes on the podium)." : ""].filter(Boolean).join(" ");
+    if (!confirm(`${warn ? warn + "\n\n" : ""}Lock the scores for ${cat.name} and announce the podium? Judges can't change scores afterwards.`)) return;
+    go(() => lockShowcase(d, cat), "Results locked. The podium is on the live page and the MC screen.");
+  };
+  const unlock = () => confirm(`Reopen scoring for ${cat.name}? The podium is taken down until you lock again.`) &&
+    go(async () => { await must(sb().from("kj_categories").update({ phase: "showcase", podium: [] }).eq("slug", cat.slug)); await log("showcase.unlock", { category: cat.slug }); });
+
+  return (
+    <>
+      <Card title="Running order" aside={<span className="text-sm text-ink/60">Panel: {seats.length ? d.judges.filter((j) => seats.includes(j.id)).map(judgeName).join(", ") : "none"}</span>}>
+        {note && <div className="mb-3">{note}</div>}
+        <ul className="divide-y divide-ink/10">
+          {slots.map((b) => {
+            const got = ranked.find((r) => r.entry === b.a_entry)?.judges ?? 0;
+            return (
+              <li key={b.id} className={`flex flex-wrap items-center justify-between gap-2 py-2 ${b.status === "live" ? "-mx-2 rounded bg-stamp/10 px-2" : ""}`}>
+                <span><span className="text-sm text-ink/55">No. {b.slot}</span> <b>{entryName(d.board, b.a_entry)}</b></span>
+                <span className="flex flex-wrap items-center gap-2">
+                  <Pill tone={got >= panel ? "ok" : "warn"}>{got}/{panel} scored</Pill>
+                  {b.status === "live" ? <Pill tone="live">LIVE</Pill> : b.status === "done" ? <Pill>Done</Pill> : null}
+                  {!finished && b.status !== "live" && <Btn kind="ghost" disabled={busy} onClick={() => go(() => putOnStage(b))}>On stage</Btn>}
+                  {!finished && b.status !== "done" && <Btn disabled={busy} onClick={() => go(() => must(sb().from("kj_battles").update({ status: "done" }).eq("id", b.id)))}>Done</Btn>}
+                  {!finished && b.status === "done" && <button className="text-sm underline" disabled={busy} onClick={() => go(() => must(sb().from("kj_battles").update({ status: "pending" }).eq("id", b.id)))}>Reopen</button>}
+                </span>
+              </li>
+            );
+          })}
+        </ul>
+      </Card>
+
+      <Card title={finished ? "Final ranking" : "Ranking so far"} aside={<span className="text-sm text-ink/60">Crew only. The public sees the top 3.</span>}>
+        <div className="overflow-x-auto">
+          <table className="w-full text-left text-sm">
+            <thead className="text-ink/55">
+              <tr>
+                <th className="py-1 pr-2">#</th><th className="pr-2">Crew</th>
+                {Object.values(SHOWCASE_LABELS).map((l) => <th key={l.name} className="pr-2" title={l.name}>{l.name.slice(0, 4)}.</th>)}
+                <th className="pr-2">Total</th><th className="pr-2">Ded.</th><th className="pr-2">Final</th><th>Judges</th>
+              </tr>
+            </thead>
+            <tbody>
+              {ranked.map((r, i) => (
+                <tr key={r.entry} className={`border-t border-ink/10 ${i < 3 && r.judges ? "bg-kj/30" : ""}`}>
+                  <td className="py-1.5 pr-2 font-bold">{r.judges ? r.rank : "—"}{r.tied && <span className="text-stamp" title="Tied">*</span>}</td>
+                  <td className="pr-2 font-semibold">{entryName(d.board, r.entry)}</td>
+                  {(Object.keys(SHOWCASE_LABELS) as (keyof typeof SHOWCASE_LABELS)[]).map((k) => <td key={k} className="pr-2">{fmt(r.avg[k])}</td>)}
+                  <td className="pr-2">{fmt(r.total)}</td>
+                  <td className="pr-2 text-stamp">{r.deduction ? `−${fmt(r.deduction)}` : ""}</td>
+                  <td className="pr-2 font-bold">{fmt(r.final)}</td>
+                  <td className={r.judges < panel ? "text-stamp" : ""}>{r.judges}/{panel}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+        <p className="mt-3 text-sm text-ink/60">Each judge: 5 criteria × 1–20 (max 100) minus their deductions. Final = average of the panel. Ties break on Performance, then Choreography. <span className="text-stamp">*</span> = still level.</p>
+        <div className="mt-4 flex flex-wrap gap-2">
+          {!finished && <Btn disabled={busy || !ranked.some((r) => r.judges)} onClick={lock}>Lock scores → announce top 3</Btn>}
+          {finished && <Btn kind="ghost" disabled={busy} onClick={unlock}>Reopen scoring</Btn>}
+        </div>
+      </Card>
+    </>
+  );
 }
 
 // ---------------- Roster (synced live) ----------------
