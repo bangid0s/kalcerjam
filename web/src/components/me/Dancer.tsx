@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useState, type ReactNode } from "react";
 import { tx, type Lang } from "@/lib/i18n";
 import { ageOn, ineligible, roundLabel } from "@/lib/tournament";
-import { errMsg, loadBoard, must, sb, useLive, BOARD_TABLES, entryName, type Category, type Entry, type Payment, type Profile, type ScoreRow } from "./data";
+import { errMsg, formatOf, isSolo, loadBoard, must, sb, useLive, BOARD_TABLES, entryName, type Category, type Entry, type Payment, type Profile, type ScoreRow } from "./data";
 import { tr, type Key } from "./i18n";
 import type { Site } from "./MeApp";
 import { Btn, Card, Notice, Pill, Qr, useAction } from "./ui";
@@ -211,6 +211,11 @@ function CategoriesStep({ profile, mine, site, reload, lang, onBack, onNext, can
     try { navigator.vibrate?.(15); } catch {}
     await reload();
   });
+  const [crews, setCrews] = useState<Record<string, string>>({});
+  const saveCrew = (e: Entry) => run(async () => {
+    await must(sb().from("kj_entries").update({ team_name: (crews[e.category] ?? e.team_name).trim().slice(0, 60) }).eq("id", e.id));
+    await reload();
+  });
   const invite = (e: Entry) => run(async () => {
     const partner = await findPartner(codes[e.category] ?? "");
     await must(sb().from("kj_entries").update({ partner_id: partner }).eq("id", e.id));
@@ -245,6 +250,16 @@ function CategoriesStep({ profile, mine, site, reload, lang, onBack, onNext, can
                   </span>
                 </span>
               </button>
+              {entry && captain && formatOf(c) === "showcase" && (
+                <div className="border-t border-paper/15 p-4">
+                  <label className="mb-1 block text-sm text-paper/70" htmlFor={`crew-${c.slug}`}>{t("crewName")}</label>
+                  <div className="flex gap-2">
+                    <input id={`crew-${c.slug}`} value={crews[c.slug] ?? entry.team_name} maxLength={60} disabled={!open} onChange={(e) => setCrews({ ...crews, [c.slug]: e.target.value })}
+                      className="min-w-0 flex-1 rounded-2xl bg-white px-4 py-3 text-base text-ink" />
+                    <button disabled={busy || !open || (crews[c.slug] ?? entry.team_name) === entry.team_name} onClick={() => saveCrew(entry)} className="rounded-2xl bg-kj px-5 font-black text-ink disabled:opacity-40">{t("saveCrew")}</button>
+                  </div>
+                </div>
+              )}
               {entry && c.team && (
                 <div className="border-t border-paper/15 p-4">
                   {mate && <p className="mb-2 text-sm"><b>{mateName?.stage_name ?? "—"}</b> ({mateName?.code}) · {entry.partner_status === "accepted" ? t("partnerAccepted") : t("partnerPending")}</p>}
@@ -378,18 +393,18 @@ function MyBattles({ entryIds, lang }: { entryIds: number[]; lang: Lang }) {
   const catName = (slug: string) => board.cats.find((c) => c.slug === slug)?.name ?? slug;
   const label = (b: (typeof mineB)[number]) => {
     const c = board.cats.find((x) => x.slug === b.category);
-    return b.kind === "prelim" ? `Prelim heat ${b.slot}` : b.kind === "smoke" ? `7 to Smoke · exchange ${b.slot}` : roundLabel(c?.bracket_size ?? 16, b.round);
+    return b.kind === "prelim" ? `Prelim heat ${b.slot}` : b.kind === "showcase" ? `Showcase · No. ${b.slot}` : b.kind === "smoke" ? `7 to Smoke · exchange ${b.slot}` : roundLabel(c?.bracket_size ?? 16, b.round);
   };
   return (
     <Card title={t("battles")} className={live ? "ring-4 ring-stamp" : ""}>
-      {live && <p className="mb-3 rounded-md bg-stamp px-4 py-3 font-bold text-white">🔴 {t("onStageNow")} {entryName(board, live.a_entry)} vs {entryName(board, live.b_entry)}</p>}
+      {live && <p className="mb-3 rounded-md bg-stamp px-4 py-3 font-bold text-white">🔴 {t("onStageNow")} {entryName(board, live.a_entry)}{isSolo(live) ? "" : ` vs ${entryName(board, live.b_entry)}`}</p>}
       <ul className="divide-y divide-ink/10">
         {mineB.map((b) => {
           const me = b.a_entry && set.has(b.a_entry) ? b.a_entry : b.b_entry;
-          const result = b.kind !== "prelim" && b.winner_entry ? (b.winner_entry === me ? <Pill tone="ok">{t("won")}</Pill> : <Pill>{t("lost")}</Pill>) : b.status === "live" ? <Pill tone="live">LIVE</Pill> : b.status === "pending" ? <Pill tone="warn">{t("upNext")}</Pill> : null;
+          const result = !isSolo(b) && b.winner_entry ? (b.winner_entry === me ? <Pill tone="ok">{t("won")}</Pill> : <Pill>{t("lost")}</Pill>) : b.status === "live" ? <Pill tone="live">LIVE</Pill> : b.status === "pending" ? <Pill tone="warn">{t("upNext")}</Pill> : null;
           return (
             <li key={b.id} className="flex flex-wrap items-center justify-between gap-2 py-2.5">
-              <span><span className="text-sm text-ink/55">{catName(b.category)} · {label(b)}</span><br /><b>{entryName(board, b.a_entry)}</b>{b.b_entry || b.kind !== "prelim" ? <> vs <b>{entryName(board, b.b_entry)}</b></> : null}</span>
+              <span><span className="text-sm text-ink/55">{catName(b.category)} · {label(b)}</span><br /><b>{entryName(board, b.a_entry)}</b>{!isSolo(b) ? <> vs <b>{entryName(board, b.b_entry)}</b></> : null}</span>
               {result}
             </li>
           );

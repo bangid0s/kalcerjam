@@ -71,6 +71,8 @@ const d = {
   notEligibleProfile: { en: "Finish your profile first", id: "Lengkapi profil dulu" },
   partnerCode: { en: "Partner's dancer ID (e.g. KJ-0042)", id: "ID dancer partner (mis. KJ-0042)" },
   invite: { en: "Invite", id: "Undang" },
+  crewName: { en: "Crew name (shown on stage and in results)", id: "Nama crew (tampil di panggung dan hasil)" },
+  saveCrew: { en: "Save", id: "Simpan" },
   partnerPending: { en: "Waiting for your partner to accept", id: "Menunggu partner menerima" },
   partnerAccepted: { en: "Team complete", id: "Tim lengkap" },
   teamName: { en: "Team name (optional)", id: "Nama tim (opsional)" },

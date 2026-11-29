@@ -6,7 +6,7 @@ import { fromPanel } from "@/lib/tournament";
 import { entryName, formatOf, must, panelOf, sb, tallyFor, useLive, FORMATS, type Battle, type Category } from "./data";
 import { battleTitle } from "./boards";
 import {
-  buildBracket, confirmed, decide, COMP_TABLES, shuffle, drawPrelims, extraRound, loadComp, lockPrelims, prelimStanding, putOnStage, readyQueue, smokePool, startSmoke, type CompData,
+  buildBracket, confirmed, decide, COMP_TABLES, lockShowcase, showcaseStanding, startShowcase, shuffle, drawPrelims, extraRound, loadComp, lockPrelims, prelimStanding, putOnStage, readyQueue, smokePool, startSmoke, type CompData,
 } from "./Comp";
 import { Notice, Pill, useAction } from "./ui";
 
@@ -78,7 +78,7 @@ function OnStage({ d, live, busy, autoNext, setAutoNext, onDecide, onExtra, onNe
         {nextUp ? (
           <button disabled={busy} onClick={() => onCall(nextUp)} className="mt-4 w-full rounded-2xl bg-kj p-4 text-left text-ink disabled:opacity-50">
             <span className="label">Call next · {battleTitle(d.board, nextUp)}</span>
-            <span className="display mt-1 block text-3xl">{name(nextUp.a_entry)}{nextUp.b_entry ? ` vs ${name(nextUp.b_entry)}` : " (solo)"}</span>
+            <span className="display mt-1 block text-3xl">{name(nextUp.a_entry)}{nextUp.b_entry ? ` vs ${name(nextUp.b_entry)}` : nextUp.kind === "showcase" ? "" : " (solo)"}</span>
           </button>
         ) : <p className="mt-3 text-paper/60">No battles ready. Start a category below.</p>}
       </section>
@@ -90,7 +90,7 @@ function OnStage({ d, live, busy, autoNext, setAutoNext, onDecide, onExtra, onNe
   const ids = [live.a_entry, live.b_entry].filter((x): x is number => !!x);
   const seats = panelOf(d.board, live.category);
   const panel = Math.max(seats.length, 1);
-  const scores = fromPanel(d.scores, seats);
+  const scores = live.kind === "showcase" ? fromPanel(d.showcase, seats) : fromPanel(d.scores, seats);
 
   return (
     <section className="rounded-2xl bg-ink p-5 text-paper">
@@ -99,7 +99,7 @@ function OnStage({ d, live, busy, autoNext, setAutoNext, onDecide, onExtra, onNe
         <button onClick={onOff} disabled={busy} className="text-xs text-paper/50 underline">Take off</button>
       </div>
 
-      {live.kind === "prelim" ? (
+      {live.kind === "prelim" || live.kind === "showcase" ? (
         <>
           <div className="mt-3 grid gap-2">
             {ids.map((id) => {
@@ -113,7 +113,7 @@ function OnStage({ d, live, busy, autoNext, setAutoNext, onDecide, onExtra, onNe
             })}
           </div>
           <button disabled={busy} onClick={() => onNextHeat(live)} className="mt-4 h-16 w-full rounded-2xl bg-kj text-lg font-black text-ink disabled:opacity-50">
-            Heat done → next heat ▶
+            {live.kind === "showcase" ? "Performance done → next crew ▶" : "Heat done → next heat ▶"}
           </button>
         </>
       ) : (
@@ -183,7 +183,10 @@ function CategoryStep({ d, cat, busy, live, open, act }: {
 
   if (cat.phase === "setup") {
     status = `${conf.length} ready to battle${cat.team ? " (teams)" : ""}`;
-    if (fmt !== "smoke" && !panelOf(d.board, cat.slug).length) {
+    if (fmt === "showcase" && panelOf(d.board, cat.slug).length) primary = conf.length >= 1
+      ? { label: `Start showcase (${conf.length} crews)`, onClick: () => confirm(`Start the showcase with all ${conf.length} crews in a random running order?\n\nTo set the order yourself, use Details.`) && act(() => startShowcase(cat, shuffle(conf.map((e) => e.id))), "Running order drawn. Call No. 1.") }
+      : { label: "Waiting for crews", onClick: () => {}, disabled: true };
+    else if (fmt !== "smoke" && !panelOf(d.board, cat.slug).length) {
       status += " · no judge panel yet";
       primary = { label: "Add a judge panel first (Details)", onClick: open };
     } else if (fmt === "smoke") primary = conf.length >= 2
@@ -208,6 +211,18 @@ function CategoryStep({ d, cat, busy, live, open, act }: {
             if (confirm(`${warn ? warn + "\n\n" : ""}Lock prelim scores for ${cat.name}? Judges can't change them afterwards.`)) act(() => lockPrelims(d, cat), "Bracket built.");
           },
         };
+  } else if (cat.phase === "showcase") {
+    const { slots, ranked, missing, podiumTie } = showcaseStanding(d, cat);
+    status = `Performed ${slots.filter((b) => b.status === "done").length}/${slots.length} · ${ranked.length - missing}/${ranked.length} fully scored`;
+    primary = queue.length
+      ? { label: isLiveHere ? "Crew on stage" : `Call next · No. ${queue[0].slot}`, onClick: call, disabled: isLiveHere }
+      : {
+          label: "Lock scores → announce top 3",
+          onClick: () => {
+            const warn = [missing ? `${missing} crew(s) are missing score sheets from some judges.` : "", podiumTie ? "There's a tie for 3rd place." : ""].filter(Boolean).join(" ");
+            if (confirm(`${warn ? warn + "\n\n" : ""}Lock the scores for ${cat.name}? Judges can't change them afterwards.`)) act(() => lockShowcase(d, cat), "Results locked.");
+          },
+        };
   } else if (cat.phase === "bracket") {
     const br = mine.filter((b) => b.kind === "bracket");
     status = `${br.filter((b) => b.winner_entry).length}/${br.length} battles decided`;
@@ -219,7 +234,7 @@ function CategoryStep({ d, cat, busy, live, open, act }: {
     status = `Leader on ${top}/${cat.smoke_target} points`;
     primary = { label: isLiveHere ? "Exchange on stage" : "Call next exchange", onClick: call, disabled: isLiveHere || !queue.length };
   } else {
-    const champ = cat.smoke ? d.board.smoke.get(cat.slug)?.champion : mine.filter((b) => b.kind === "bracket").sort((x, y) => y.round - x.round)[0]?.winner_entry;
+    const champ = fmt === "showcase" ? cat.podium?.[0] : cat.smoke ? d.board.smoke.get(cat.slug)?.champion : mine.filter((b) => b.kind === "bracket").sort((x, y) => y.round - x.round)[0]?.winner_entry;
     status = `👑 ${entryName(d.board, champ ?? null)}`;
   }
 

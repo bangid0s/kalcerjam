@@ -15,6 +15,7 @@ const slugify = (s: string) => s.toLowerCase().normalize("NFKD").replace(/[^\w\s
 
 const migrationHint = (e: unknown) => {
   const m = e instanceof Error ? e.message : String(e);
+  if (/format_check/.test(m)) return `${m} — apply migration 20261121000000_kalcerjam_showcase.sql in Supabase first.`;
   return /format/.test(m) && /column/.test(m) ? `${m} — apply migration 20261118000000_kalcerjam_category_formats.sql in Supabase first.` : m;
 };
 
@@ -148,10 +149,10 @@ function Editor({ title, initial, busy, formatLocked = false, onSave, onCancel }
 
       <fieldset>
         <legend className="mb-1 text-sm font-semibold">Format</legend>
-        <div className="grid gap-2 sm:grid-cols-3">
+        <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-4">
           {(Object.keys(FORMATS) as Format[]).map((f) => (
             <label key={f} className={`cursor-pointer rounded-xl border-2 p-3 ${x.format === f ? "border-ink bg-kj" : "border-ink/15"} ${formatLocked ? "cursor-not-allowed opacity-60" : ""}`}>
-              <input type="radio" name="format" className="sr-only" disabled={formatLocked} checked={x.format === f} onChange={() => set({ format: f })} />
+              <input type="radio" name="format" className="sr-only" disabled={formatLocked} checked={x.format === f} onChange={() => set({ format: f, ...(f === "showcase" ? { team: false } : {}) })} />
               <span className="block font-black">{FORMATS[f].name}</span>
               <span className="mt-1 block text-xs text-ink/70">{FORMATS[f].about}</span>
             </label>
@@ -166,13 +167,15 @@ function Editor({ title, initial, busy, formatLocked = false, onSave, onCancel }
             {(Object.keys(RULES) as Draft["rule"][]).map((r) => <option key={r} value={r}>{RULES[r]}</option>)}
           </select>
         </Field>
-        <Field label="Battle type">
+        {x.format !== "showcase" && <Field label="Battle type">
           <select value={x.team ? "team" : "solo"} onChange={(e) => set({ team: e.target.value === "team" })} className={inputCls}>
             <option value="solo">Solo (1vs1)</option>
             <option value="team">Team (2vs2)</option>
           </select>
-        </Field>
-        {x.format === "smoke" ? (
+        </Field>}
+        {x.format === "showcase" ? (
+          <p className="text-sm text-ink/65 sm:col-span-2">Showcase: one entry per crew. The person who registers types the crew name; the team can add walk-in crews by name.</p>
+        ) : x.format === "smoke" ? (
           <Field label="Points to win" hint="First to this many points is King.">
             <input type="number" min={1} max={20} value={x.smoke_target} onChange={(e) => set({ smoke_target: Number(e.target.value) })} className={inputCls} />
           </Field>

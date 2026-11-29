@@ -135,3 +135,12 @@ Each category has its own panel of judges (`kj_category_judges`).
 - The team can change a panel during registration. Once the category starts it is locked; admins can still change it after a confirmation. Scores and votes from judges taken off a panel stay saved but stop counting.
 - 7 to Smoke has no panel: the team taps the winner of every exchange.
 
+### Showcase (dance competition)
+
+A fourth category format, based on the FDBI FORDA 2025 showcase form, simplified to numbers only.
+
+- **Flow:** registration (the person who enters types the crew name) → **Set running order / Start showcase** → the team calls crews to the stage one by one → judges score on their phones → **Lock scores → announce top 3**.
+- **Score sheet (per judge, per crew):** Performance, Technique, Choreography, Creativity and Presentation, 1–20 each (max 100). Deductions, counted by each judge: illegal props −1 each (max −5), −0.5 per second over time, −0.5 per offensive word, −0.5 per sync error or crash. A judge's final = total − deductions (never below 0).
+- **Result:** the average of the panel's finals. Ties break on Performance, then Choreography. Scores stay crew-only; the public live page and MC screen show the podium (`kj_categories.podium`).
+- Uses the category's judge panel like the other judged formats. Tables: `kj_showcase_scores`; performances are `kj_battles` rows with `kind = 'showcase'`.
+
