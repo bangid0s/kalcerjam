@@ -26,7 +26,7 @@ export function Team({ isAdmin, isSuper = false }: { isAdmin: boolean; isSuper?:
       {tab === "run" && <Comp key={focus ?? "all"} isAdmin={isAdmin} initial={focus} />}
       {tab === "checkin" && <CheckIn />}
       {tab === "payments" && <Payments />}
-      {tab === "dancers" && <Dancers />}
+      {tab === "dancers" && <Dancers isSuper={isSuper} />}
       {tab === "people" && isAdmin && <People />}
       {tab === "accounts" && isSuper && <Accounts />}
       {tab === "log" && <Log />}
@@ -243,22 +243,39 @@ function Payments() {
 
 // ---------------- Dancers ----------------
 
-function Dancers() {
+/** One line in the dancer list: a dancer account, or an entry added by hand for someone without one. */
+type Registrant = { key: string; profile: Profile | null; guest: Entry | null; entries: Entry[] };
+
+type ProfileForm = Record<"stage_name" | "name" | "crew" | "city" | "country" | "birth_date" | "gender" | "phone" | "instagram" | "guardian_name", string>;
+const toForm = (p: Profile): ProfileForm => ({
+  stage_name: p.stage_name, name: p.name, crew: p.crew, city: p.city, country: p.country, birth_date: p.birth_date ?? "",
+  gender: p.gender ?? "", phone: p.phone, instagram: p.instagram, guardian_name: p.guardian_name,
+});
+
+function Dancers({ isSuper }: { isSuper: boolean }) {
   const [data, setData] = useState<{ profiles: Profile[]; entries: Entry[]; payments: Payment[]; cats: Category[] } | null>(null);
   const [q, setQ] = useState("");
+  const [cat, setCat] = useState<string>("all");
+  const [editing, setEditing] = useState<string | null>(null);
   const [err, setErr] = useState("");
   const { busy, run, note } = useAction();
   const [guest, setGuest] = useState({ category: "", name: "", code: "", invited: false });
 
   const load = useCallback(async () => {
     try {
-      const [profiles, entries, payments, cats] = await Promise.all([
-        must(sb().from("kj_profiles").select("*").in("role", ["participant"]).order("dancer_no")),
+      const [participants, entries, payments, cats] = await Promise.all([
+        must(sb().from("kj_profiles").select("*").eq("role", "participant").order("dancer_no")),
         must(sb().from("kj_entries").select("*").order("id")),
         must(sb().from("kj_payments").select("*")),
         must(sb().from("kj_categories").select("*").order("sort")),
       ]);
-      setData({ profiles: profiles as Profile[], entries: entries as Entry[], payments: payments as Payment[], cats: cats as Category[] });
+      // Anyone with an entry belongs on the list, even if their account isn't set to dancer
+      // (added by ID by the team, or switched back to spectator after registering).
+      const have = new Set((participants as Profile[]).map((p) => p.id));
+      const missing = [...new Set((entries as Entry[]).flatMap((e) => [e.dancer_id, e.partner_status === "accepted" ? e.partner_id : null]).filter((id): id is string => !!id && !have.has(id)))];
+      const extra = missing.length ? ((await must(sb().from("kj_profiles").select("*").in("id", missing))) as Profile[]) : [];
+      const profiles = [...(participants as Profile[]), ...extra].sort((a, b) => a.code.localeCompare(b.code));
+      setData({ profiles, entries: entries as Entry[], payments: payments as Payment[], cats: cats as Category[] });
     } catch (e) { setErr(errMsg(e)); }
   }, []);
   useEffect(() => { const f = setTimeout(load, 0); return () => clearTimeout(f); }, [load]);
@@ -271,9 +288,22 @@ function Dancers() {
     const n = code.replace(/\D/g, "");
     return data.profiles.find((p) => p.code === `KJ-${n.padStart(4, "0")}`);
   };
-  const needle = q.trim().toLowerCase();
-  const shown = data.profiles.filter((p) => !needle || [p.code, p.name, p.stage_name, p.crew, p.city, p.email ?? ""].join(" ").toLowerCase().includes(needle));
+  const isDemo = (e: Entry) => !e.dancer_id && !!e.guest_name?.startsWith("Demo · ");
   const entriesOf = (id: string) => data.entries.filter((e) => e.dancer_id === id || (e.partner_id === id && e.partner_status === "accepted"));
+
+  // Every registration, whoever made it: dancer accounts first, then hand-added dancers without one.
+  const all: Registrant[] = [
+    ...data.profiles.map((p) => ({ key: p.id, profile: p, guest: null, entries: entriesOf(p.id) })),
+    ...data.entries.filter((e) => !e.dancer_id && !isDemo(e)).map((e) => ({ key: `g${e.id}`, profile: null, guest: e, entries: [e] })),
+  ];
+  const label = (r: Registrant) => r.profile ? r.profile.stage_name || r.profile.name || r.profile.code : r.guest?.guest_name ?? "—";
+  const inCat = (r: Registrant) => cat === "all" || r.entries.some((e) => e.category === cat);
+  const needle = q.trim().toLowerCase();
+  const matches = (r: Registrant) => !needle || [r.profile?.code, r.profile?.name, r.profile?.stage_name, r.profile?.crew, r.profile?.city, r.profile?.email, r.guest?.guest_name, ...r.entries.map((e) => e.team_name)].join(" ").toLowerCase().includes(needle);
+  const shown = all.filter((r) => inCat(r) && matches(r));
+  const visibleEntries = (r: Registrant) => (cat === "all" ? r.entries : r.entries.filter((e) => e.category === cat));
+  const countIn = (slug: string) => all.filter((r) => r.entries.some((e) => e.category === slug && e.status === "active")).length;
+  const started = (e: Entry) => data.cats.find((c) => c.slug === e.category)?.phase !== "setup";
 
   const transfer = (e: Entry) => {
     const to = prompt(`Transfer ${catName(e.category)} entry to which dancer ID?`);
@@ -282,7 +312,7 @@ function Dancers() {
       const target = byCode(to);
       if (!target) throw new Error("No dancer with that ID.");
       const from = data.profiles.find((p) => p.id === e.dancer_id);
-      await must(sb().from("kj_entries").update({ dancer_id: target.id }).eq("id", e.id));
+      await must(sb().from("kj_entries").update({ dancer_id: target.id, guest_name: null }).eq("id", e.id));
       await log("entry.transfer", { entry: e.id, category: e.category, from: from?.code ?? e.guest_name, to: target.code });
       await load();
     }, `Transferred to ${to}.`);
@@ -292,6 +322,28 @@ function Dancers() {
     await log(`entry.${status}`, { entry: e.id, category: e.category });
     await load();
   });
+  const removeEntry = (e: Entry, who: string) => {
+    const warn = started(e) ? `\n\n${catName(e.category)} has already started: this dancer's battles lose their name and their scores are deleted.` : "";
+    if (!confirm(`Delete ${who}'s ${catName(e.category)} entry for good?${warn}\n\nTo keep a record, use "withdraw" instead.`)) return;
+    run(async () => {
+      await must(sb().from("kj_entries").delete().eq("id", e.id));
+      await log("entry.delete", { entry: e.id, category: e.category, dancer: who });
+      await load();
+    }, "Entry deleted.");
+  };
+  const removeDancer = (p: Profile) => {
+    const own = data.entries.filter((e) => e.dancer_id === p.id);
+    const partnered = data.entries.filter((e) => e.partner_id === p.id);
+    if (!confirm(`Delete ${p.code} ${p.stage_name || p.name} from the competition?\n\nThis deletes ${own.length} entr${own.length === 1 ? "y" : "ies"}, takes them off ${partnered.length} team${partnered.length === 1 ? "" : "s"} as a partner and turns the account back into a spectator. Their login and payment record stay (delete the login in ★ Accounts).`)) return;
+    run(async () => {
+      if (own.length) await must(sb().from("kj_entries").delete().in("id", own.map((e) => e.id)));
+      if (partnered.length) await must(sb().from("kj_entries").update({ partner_id: null, partner_status: null }).in("id", partnered.map((e) => e.id)));
+      if (p.role === "participant") await must(sb().from("kj_profiles").update({ role: "spectator" }).eq("id", p.id));
+      await log("dancer.delete", { dancer: p.code, entries: own.map((e) => e.category) });
+      setEditing(null);
+      await load();
+    }, `${p.code} deleted from the competition.`);
+  };
   const addGuest = (ev: React.FormEvent) => {
     ev.preventDefault();
     run(async () => {
@@ -305,26 +357,32 @@ function Dancers() {
     }, guest.invited ? "Invited dancer added." : "Dancer added.");
   };
   const csv = () => {
-    const head = ["code", "stage_name", "name", "crew", "city", "country", "birth_date", "gender", "email", "phone", "instagram", "paid", "checked_in", "categories"];
+    const head = ["code", "stage_name", "name", "crew", "city", "country", "birth_date", "gender", "email", "phone", "instagram", "paid", "checked_in", "added_by_hand", "categories"];
     const esc = (v: unknown) => `"${String(v ?? "").replace(/"/g, '""')}"`;
-    const body = [head.join(","), ...data.profiles.map((p) => [p.code, p.stage_name, p.name, p.crew, p.city, p.country, p.birth_date, p.gender, p.email, p.phone, p.instagram, pay.get(p.id) ?? "", p.checked_in_at ?? "", entriesOf(p.id).map((e) => catName(e.category)).join(" | ")].map(esc).join(","))].join("\n");
+    const line = (r: Registrant) => {
+      const p = r.profile;
+      const cats = visibleEntries(r).map((e) => catName(e.category) + (e.status !== "active" ? ` (${e.status})` : "")).join(" | ");
+      if (!p) return ["", r.guest?.guest_name, r.guest?.guest_name, "", "", "", "", "", "", "", "", "paid", "", r.guest?.invited ? "invited" : "walk-in", cats];
+      return [p.code, p.stage_name, p.name, p.crew, p.city, p.country, p.birth_date, p.gender, p.email, p.phone, p.instagram, pay.get(p.id) ?? "", p.checked_in_at ?? "", r.entries.some((e) => e.invited) ? "invited" : "", cats];
+    };
+    const body = [head.join(","), ...shown.map((r) => line(r).map(esc).join(","))].join("\n");
     const a = document.createElement("a");
     a.href = URL.createObjectURL(new Blob([body], { type: "text/csv" }));
-    a.download = `kalcerjam-dancers-${new Date().toISOString().slice(0, 10)}.csv`;
+    a.download = `kalcerjam-dancers-${cat === "all" ? "all" : cat}-${new Date().toISOString().slice(0, 10)}.csv`;
     a.click();
   };
-  const guests = data.entries.filter((e) => e.invited || (!e.dancer_id && e.guest_name && !e.guest_name.startsWith("Demo · ")));
+  const handAdded = all.filter((r) => r.guest || r.entries.some((e) => e.invited)).length;
 
   return (
     <div className="space-y-5">
       <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
-        <Stat label="Dancers" value={data.profiles.length} />
+        <Stat label="Registered" value={all.filter((r) => r.entries.length || r.profile?.role === "participant").length} />
         <Stat label="Paid" value={data.payments.filter((p) => p.status === "paid").length} />
-        <Stat label="Entries" value={data.entries.filter((e) => e.status === "active").length} />
-        <Stat label="Added by hand" value={guests.length} />
+        <Stat label="Entries" value={data.entries.filter((e) => e.status === "active" && !isDemo(e)).length} />
+        <Stat label="Added by hand" value={handAdded} />
       </div>
       {note}
-      <Card title="Add a dancer by hand" aside={<span className="text-sm text-ink/55">Walk-ins who paid at the door, or invited dancers. Counted as paid.</span>}>
+      <Card title="Add a dancer by hand" aside={<span className="text-sm text-ink/55">Walk-ins who paid at the door, or invited dancers. Counted as paid. They show up in the list below.</span>}>
         <form onSubmit={addGuest} className="grid gap-3 sm:grid-cols-4">
           <Field label="Category">
             <select required value={guest.category} onChange={(e) => setGuest({ ...guest, category: e.target.value })} className={inputCls}>
@@ -336,43 +394,149 @@ function Dancers() {
           <Field label="…or name"><input value={guest.name} maxLength={120} onChange={(e) => setGuest({ ...guest, name: e.target.value })} className={inputCls} /></Field>
           <div className="flex flex-col gap-2 self-end"><label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={guest.invited} onChange={(e) => setGuest({ ...guest, invited: e.target.checked })} className="h-4 w-4 accent-ink" />Invited (skips prelims)</label><Btn type="submit" disabled={busy}>Add</Btn></div>
         </form>
-        {guests.length > 0 && (
-          <ul className="mt-4 flex flex-wrap gap-2 text-sm">
-            {guests.map((g) => <li key={g.id} className="rounded-full bg-paper px-3 py-1">{catName(g.category)}: <b>{g.guest_name ?? data.profiles.find((p) => p.id === g.dancer_id)?.stage_name}</b> {g.invited ? "· invited" : "· walk-in"} {g.status !== "active" && `(${g.status})`}</li>)}
-          </ul>
-        )}
       </Card>
+      <nav className="-mx-4 flex gap-1 overflow-x-auto px-4 pb-1 [scrollbar-width:none]" aria-label="Filter by category">
+        {[["all", `All · ${all.length}`] as const, ...data.cats.map((c) => [c.slug, `${c.name} · ${countIn(c.slug)}`] as const)].map(([k, text]) => (
+          <button key={k} onClick={() => { setCat(k); setEditing(null); }} className={`shrink-0 rounded-full px-3 py-1.5 text-sm font-bold ${cat === k ? "bg-ink text-paper" : "bg-white hover:bg-ink/10"}`}>{text}</button>
+        ))}
+      </nav>
       <div className="flex flex-wrap items-center gap-3">
         <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search name, ID, crew, city, email" className={`${inputCls} max-w-md`} />
-        <Btn kind="ghost" onClick={csv}>Download CSV</Btn>
+        <Btn kind="ghost" onClick={csv}>Download CSV{cat !== "all" ? ` (${catName(cat)})` : ""}</Btn>
+        <span className="text-sm text-ink/55">{shown.length} shown</span>
       </div>
       <div className="paper overflow-x-auto">
         <table className="w-full text-left text-sm">
-          <thead className="border-b border-ink/15 text-ink/60"><tr>{["ID", "Dancer", "From", "Paid", "In", "Entries"].map((h) => <th key={h} className="px-3 py-2.5 font-semibold">{h}</th>)}</tr></thead>
+          <thead className="border-b border-ink/15 text-ink/60"><tr>{["ID", "Dancer", "From", "Paid", "In", "Entries", ...(isSuper ? [""] : [])].map((h, i) => <th key={i} className="px-3 py-2.5 font-semibold">{h}</th>)}</tr></thead>
           <tbody>
-            {shown.map((p) => (
-              <tr key={p.id} className="border-b border-ink/10 align-top last:border-0">
-                <td className="px-3 py-2 font-bold">{p.code}</td>
-                <td className="px-3 py-2"><b>{p.stage_name || "—"}</b><br /><span className="text-ink/55">{p.name}</span></td>
-                <td className="px-3 py-2">{[p.crew, p.city, p.country].filter(Boolean).join(" · ")}</td>
-                <td className="px-3 py-2">{pay.get(p.id) === "paid" ? <Pill tone="ok">Paid</Pill> : pay.get(p.id) ? <Pill tone="warn">{pay.get(p.id)}</Pill> : <Pill>—</Pill>}</td>
-                <td className="px-3 py-2">{p.checked_in_at ? "✓" : ""}</td>
-                <td className="px-3 py-2">
-                  {entriesOf(p.id).map((e) => (
-                    <div key={e.id} className="flex flex-wrap items-center gap-1.5 py-0.5">
-                      <span className={e.status !== "active" ? "line-through opacity-50" : ""}>{catName(e.category)}{e.partner_id && e.partner_status !== "accepted" ? " (partner pending)" : ""}</span>
-                      {e.dancer_id === p.id && e.status === "active" && <button disabled={busy} className="text-xs underline" onClick={() => transfer(e)}>transfer</button>}
-                      {e.dancer_id === p.id && (e.status === "active"
-                        ? <button disabled={busy} className="text-xs text-ink/50 underline hover:text-stamp" onClick={() => confirm("Withdraw this entry?") && setStatus(e, "withdrawn")}>withdraw</button>
-                        : <button disabled={busy} className="text-xs underline" onClick={() => setStatus(e, "active")}>restore</button>)}
-                    </div>
-                  ))}
-                </td>
-              </tr>
-            ))}
+            {shown.map((r) => {
+              const p = r.profile;
+              const open = editing === r.key;
+              return (
+                <Fragment key={r.key}>
+                  <tr className={`border-b border-ink/10 align-top last:border-0 ${open ? "bg-kj/20" : ""}`}>
+                    <td className="px-3 py-2 font-bold">{p ? p.code : <Pill>{r.guest?.invited ? "invited" : "walk-in"}</Pill>}</td>
+                    <td className="px-3 py-2"><b>{label(r)}</b>{p && <><br /><span className="text-ink/55">{p.name}</span></>}{p && p.role !== "participant" && <><br /><span className="text-xs text-stamp">account is {p.role}</span></>}</td>
+                    <td className="px-3 py-2">{p ? [p.crew, p.city, p.country].filter(Boolean).join(" · ") : <span className="text-ink/55">added by the team</span>}</td>
+                    <td className="px-3 py-2">{!p ? <Pill tone="ok">Paid</Pill> : pay.get(p.id) === "paid" ? <Pill tone="ok">Paid</Pill> : pay.get(p.id) ? <Pill tone="warn">{pay.get(p.id)}</Pill> : <Pill>—</Pill>}</td>
+                    <td className="px-3 py-2">{p?.checked_in_at ? "✓" : ""}</td>
+                    <td className="px-3 py-2">
+                      {visibleEntries(r).map((e) => (
+                        <div key={e.id} className="flex flex-wrap items-center gap-1.5 py-0.5">
+                          <span className={e.status !== "active" ? "line-through opacity-50" : ""}>{catName(e.category)}{e.team_name ? ` · ${e.team_name}` : ""}{e.partner_id && e.partner_status !== "accepted" ? " (partner pending)" : ""}</span>
+                          {e.invited && p && <Pill>invited</Pill>}
+                          {(e.dancer_id === p?.id || !p) && e.status === "active" && <button disabled={busy} className="text-xs underline" onClick={() => transfer(e)}>transfer</button>}
+                          {(e.dancer_id === p?.id || !p) && (e.status === "active"
+                            ? <button disabled={busy} className="text-xs text-ink/50 underline hover:text-stamp" onClick={() => confirm("Withdraw this entry?") && setStatus(e, "withdrawn")}>withdraw</button>
+                            : <button disabled={busy} className="text-xs underline" onClick={() => setStatus(e, "active")}>restore</button>)}
+                          {isSuper && (e.dancer_id === p?.id || !p) && <button disabled={busy} className="text-xs font-semibold text-stamp underline" onClick={() => removeEntry(e, label(r))}>delete</button>}
+                        </div>
+                      ))}
+                      {!visibleEntries(r).length && <span className="text-ink/45">No entries yet</span>}
+                    </td>
+                    {isSuper && <td className="whitespace-nowrap px-3 py-2 text-right"><button disabled={busy} onClick={() => setEditing(open ? null : r.key)} className="font-semibold underline">{open ? "Close" : "Edit"}</button></td>}
+                  </tr>
+                  {open && isSuper && (
+                    <tr className="border-b border-ink/10 bg-kj/20">
+                      <td colSpan={7} className="px-3 pb-4 pt-1">
+                        <EditRegistrant r={r} cats={data.cats} busy={busy} run={run} onSaved={load} onDeleteDancer={removeDancer} onDeleteEntry={(e) => removeEntry(e, label(r))} />
+                      </td>
+                    </tr>
+                  )}
+                </Fragment>
+              );
+            })}
+            {!shown.length && <tr><td colSpan={7} className="px-3 py-6 text-center text-ink/55">No one registered{cat !== "all" ? ` in ${catName(cat)}` : ""} yet.</td></tr>}
           </tbody>
         </table>
       </div>
+    </div>
+  );
+}
+
+/** Super admins only: edit a dancer's profile and every entry they own, or delete them. */
+function EditRegistrant({ r, cats, busy, run, onSaved, onDeleteDancer, onDeleteEntry }: {
+  r: Registrant; cats: Category[]; busy: boolean; run: (fn: () => Promise<unknown>, ok?: string) => Promise<boolean>;
+  onSaved: () => Promise<void>; onDeleteDancer: (p: Profile) => void; onDeleteEntry: (e: Entry) => void;
+}) {
+  const p = r.profile;
+  const [form, setForm] = useState<ProfileForm | null>(p ? toForm(p) : null);
+  const own = r.entries.filter((e) => !p || e.dancer_id === p.id);
+  const [ents, setEnts] = useState(() => Object.fromEntries(own.map((e) => [e.id, { category: e.category, team_name: e.team_name, guest_name: e.guest_name ?? "", invited: e.invited, status: e.status }])));
+
+  const saveProfile = () => p && form && run(async () => {
+    const patch = { ...form, stage_name: form.stage_name.trim(), name: form.name.trim(), crew: form.crew.trim(), city: form.city.trim(), country: form.country.trim().toUpperCase().slice(0, 2) || "ID", birth_date: form.birth_date || null, gender: form.gender || null };
+    await must(sb().from("kj_profiles").update(patch).eq("id", p.id));
+    await log("dancer.edit", { dancer: p.code });
+    await onSaved();
+  }, `${p.code} saved.`);
+  const saveEntry = (e: Entry) => run(async () => {
+    const v = ents[e.id];
+    if (!e.dancer_id && !v.guest_name.trim()) throw new Error("Give the dancer a name.");
+    await must(sb().from("kj_entries").update({ category: v.category, team_name: v.team_name.trim(), invited: v.invited, status: v.status, ...(e.dancer_id ? {} : { guest_name: v.guest_name.trim() }) }).eq("id", e.id));
+    await log("entry.edit", { entry: e.id, category: v.category, was: e.category });
+    await onSaved();
+  }, "Entry saved.");
+
+  const text = (k: keyof ProfileForm, lbl: string, max: number) => form && (
+    <Field label={lbl}><input value={form[k]} maxLength={max} onChange={(e) => setForm({ ...form, [k]: e.target.value })} className={inputCls} /></Field>
+  );
+
+  return (
+    <div className="space-y-4">
+      {p && form && (
+        <div className="space-y-3">
+          <p className="label text-ink/60">Profile · {p.code} · {p.email}</p>
+          <div className="grid gap-3 sm:grid-cols-3">
+            {text("stage_name", "Dancer name", 60)}
+            {text("name", "Full name", 120)}
+            {text("crew", "Crew", 80)}
+            {text("city", "City", 80)}
+            {text("country", "Country (2 letters)", 2)}
+            <Field label="Birth date"><input type="date" value={form.birth_date} onChange={(e) => setForm({ ...form, birth_date: e.target.value })} className={inputCls} /></Field>
+            <Field label="Gender">
+              <select value={form.gender} onChange={(e) => setForm({ ...form, gender: e.target.value })} className={inputCls}>
+                <option value="">—</option><option value="f">Female</option><option value="m">Male</option><option value="x">Other</option>
+              </select>
+            </Field>
+            {text("phone", "Phone", 30)}
+            {text("instagram", "Instagram", 60)}
+            {text("guardian_name", "Guardian (kids)", 120)}
+          </div>
+          <Btn disabled={busy} onClick={saveProfile}>Save profile</Btn>
+        </div>
+      )}
+      {own.length > 0 && (
+        <div className="space-y-2">
+          <p className="label text-ink/60">Entries</p>
+          {own.map((e) => {
+            const v = ents[e.id];
+            const set = (patch: Partial<typeof v>) => setEnts({ ...ents, [e.id]: { ...v, ...patch } });
+            return (
+              <div key={e.id} className="grid items-end gap-2 rounded-xl bg-white p-3 sm:grid-cols-[repeat(4,minmax(0,1fr))_auto]">
+                {!e.dancer_id && <Field label="Name"><input value={v.guest_name} maxLength={120} onChange={(x) => set({ guest_name: x.target.value })} className={inputCls} /></Field>}
+                <Field label="Category">
+                  <select value={v.category} onChange={(x) => set({ category: x.target.value })} className={inputCls}>
+                    {cats.map((c) => <option key={c.slug} value={c.slug}>{c.name}</option>)}
+                  </select>
+                </Field>
+                <Field label="Team name"><input value={v.team_name} maxLength={60} onChange={(x) => set({ team_name: x.target.value })} className={inputCls} /></Field>
+                <Field label="Status">
+                  <select value={v.status} onChange={(x) => set({ status: x.target.value as Entry["status"] })} className={inputCls}>
+                    <option value="active">Active</option><option value="withdrawn">Withdrawn</option><option value="disqualified">Disqualified</option>
+                  </select>
+                </Field>
+                <label className="flex items-center gap-2 pb-3 text-sm"><input type="checkbox" checked={v.invited} onChange={(x) => set({ invited: x.target.checked })} className="h-4 w-4 accent-ink" />Invited</label>
+                <div className="flex gap-2 sm:col-span-full">
+                  <Btn disabled={busy} onClick={() => saveEntry(e)}>Save entry</Btn>
+                  <Btn kind="danger" disabled={busy} onClick={() => onDeleteEntry(e)}>Delete entry</Btn>
+                </div>
+              </div>
+            );
+          })}
+        </div>
+      )}
+      {p && <div className="border-t border-ink/15 pt-3"><Btn kind="danger" disabled={busy} onClick={() => onDeleteDancer(p)}>Delete dancer from the competition</Btn></div>}
     </div>
   );
 }
