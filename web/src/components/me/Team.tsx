@@ -1,7 +1,7 @@
 "use client";
 
 import { Fragment, useCallback, useEffect, useRef, useState } from "react";
-import { errMsg, must, sb, type Category, type Entry, type Payment, type Profile, type Role } from "./data";
+import { errMsg, must, sb, type Category, type Entry, type GuestPay, type Payment, type Profile, type Role } from "./data";
 import { Comp, log } from "./Comp";
 import { Show } from "./Show";
 import { Accounts } from "./Accounts";
@@ -246,6 +246,16 @@ function Payments() {
 /** One line in the dancer list: a dancer account, or an entry added by hand for someone without one. */
 type Registrant = { key: string; profile: Profile | null; guest: Entry | null; entries: Entry[] };
 
+const GUEST_PAY: Record<GuestPay, { label: string; tone: "ok" | "warn" | "ink" }> = {
+  paid: { label: "Paid", tone: "ok" }, unpaid: { label: "Not paid", tone: "warn" }, waived: { label: "Free", tone: "ink" },
+};
+const guestPay = (e: Entry): GuestPay => e.guest_pay_status ?? (e.invited ? "waived" : "paid");
+/** Turn "column guest_pay_status does not exist" into something the team can act on. */
+const payErr = (e: unknown) => {
+  const m = errMsg(e);
+  return /guest_pay/.test(m) ? new Error("Walk-in payments need the database update first: run supabase/migrations/20261122000000_kalcerjam_walkin_payments.sql in the Supabase SQL editor.") : e;
+};
+
 type ProfileForm = Record<"stage_name" | "name" | "crew" | "city" | "country" | "birth_date" | "gender" | "phone" | "instagram" | "guardian_name", string>;
 const toForm = (p: Profile): ProfileForm => ({
   stage_name: p.stage_name, name: p.name, crew: p.crew, city: p.city, country: p.country, birth_date: p.birth_date ?? "",
@@ -259,7 +269,9 @@ function Dancers({ isSuper }: { isSuper: boolean }) {
   const [editing, setEditing] = useState<string | null>(null);
   const [err, setErr] = useState("");
   const { busy, run, note } = useAction();
-  const [guest, setGuest] = useState({ category: "", name: "", code: "", invited: false });
+  const [guest, setGuest] = useState<{ category: string; name: string; code: string; invited: boolean; pay: GuestPay; amount: string }>({ category: "", name: "", code: "", invited: false, pay: "paid", amount: "" });
+  const [payFilter, setPayFilter] = useState<"any" | "paid" | "unpaid">("any");
+  const [payOpen, setPayOpen] = useState<number | null>(null);
 
   const load = useCallback(async () => {
     try {
@@ -300,7 +312,10 @@ function Dancers({ isSuper }: { isSuper: boolean }) {
   const inCat = (r: Registrant) => cat === "all" || r.entries.some((e) => e.category === cat);
   const needle = q.trim().toLowerCase();
   const matches = (r: Registrant) => !needle || [r.profile?.code, r.profile?.name, r.profile?.stage_name, r.profile?.crew, r.profile?.city, r.profile?.email, r.guest?.guest_name, ...r.entries.map((e) => e.team_name)].join(" ").toLowerCase().includes(needle);
-  const shown = all.filter((r) => inCat(r) && matches(r));
+  const isPaid = (r: Registrant) => (r.guest ? guestPay(r.guest) !== "unpaid" : pay.get(r.profile!.id) === "paid");
+  const payOk = (r: Registrant) => payFilter === "any" || (payFilter === "paid") === isPaid(r);
+  const shown = all.filter((r) => inCat(r) && matches(r) && payOk(r));
+  const payRec = new Map(data.payments.map((x) => [x.dancer_id, x]));
   const visibleEntries = (r: Registrant) => (cat === "all" ? r.entries : r.entries.filter((e) => e.category === cat));
   const countIn = (slug: string) => all.filter((r) => r.entries.some((e) => e.category === slug && e.status === "active")).length;
   const started = (e: Entry) => data.cats.find((c) => c.slug === e.category)?.phase !== "setup";
@@ -350,20 +365,24 @@ function Dancers({ isSuper }: { isSuper: boolean }) {
       const target = guest.code ? byCode(guest.code) : null;
       if (guest.code && !target) throw new Error("No dancer with that ID.");
       if (!target && !guest.name.trim()) throw new Error("Give a name or a dancer ID.");
-      await must(sb().from("kj_entries").insert({ category: guest.category, dancer_id: target?.id ?? null, guest_name: target ? null : guest.name.trim(), invited: guest.invited }));
-      await log(guest.invited ? "entry.invited" : "entry.manual", { category: guest.category, dancer: target?.code ?? guest.name });
-      setGuest({ ...guest, name: "", code: "" });
+      const payment = target ? {} : { guest_pay_status: guest.pay, guest_pay_amount: guest.pay === "paid" ? guest.amount.trim() : "", guest_pay_method: guest.pay === "paid" ? "cash" : "" };
+      try {
+        await must(sb().from("kj_entries").insert({ category: guest.category, dancer_id: target?.id ?? null, guest_name: target ? null : guest.name.trim(), invited: guest.invited, ...payment }));
+      } catch (e) { throw payErr(e); }
+      await log(guest.invited ? "entry.invited" : "entry.manual", { category: guest.category, dancer: target?.code ?? guest.name, ...(target ? {} : { payment: guest.pay }) });
+      setGuest({ ...guest, name: "", code: "", amount: "" });
       await load();
     }, guest.invited ? "Invited dancer added." : "Dancer added.");
   };
   const csv = () => {
-    const head = ["code", "stage_name", "name", "crew", "city", "country", "birth_date", "gender", "email", "phone", "instagram", "paid", "checked_in", "added_by_hand", "categories"];
+    const head = ["code", "stage_name", "name", "crew", "city", "country", "birth_date", "gender", "email", "phone", "instagram", "paid", "pay_method", "pay_amount", "checked_in", "added_by_hand", "categories"];
     const esc = (v: unknown) => `"${String(v ?? "").replace(/"/g, '""')}"`;
     const line = (r: Registrant) => {
       const p = r.profile;
       const cats = visibleEntries(r).map((e) => catName(e.category) + (e.status !== "active" ? ` (${e.status})` : "")).join(" | ");
-      if (!p) return ["", r.guest?.guest_name, r.guest?.guest_name, "", "", "", "", "", "", "", "", "paid", "", r.guest?.invited ? "invited" : "walk-in", cats];
-      return [p.code, p.stage_name, p.name, p.crew, p.city, p.country, p.birth_date, p.gender, p.email, p.phone, p.instagram, pay.get(p.id) ?? "", p.checked_in_at ?? "", r.entries.some((e) => e.invited) ? "invited" : "", cats];
+      if (!p) { const g = r.guest!; return ["", g.guest_name, g.guest_name, "", "", "", "", "", "", "", "", guestPay(g), g.guest_pay_method ?? "", g.guest_pay_amount ?? "", "", g.invited ? "invited" : "walk-in", cats]; }
+      const rec = payRec.get(p.id);
+      return [p.code, p.stage_name, p.name, p.crew, p.city, p.country, p.birth_date, p.gender, p.email, p.phone, p.instagram, rec?.status ?? "", rec?.method ?? "", rec?.amount ?? "", p.checked_in_at ?? "", r.entries.some((e) => e.invited) ? "invited" : "", cats];
     };
     const body = [head.join(","), ...shown.map((r) => line(r).map(esc).join(","))].join("\n");
     const a = document.createElement("a");
@@ -377,13 +396,13 @@ function Dancers({ isSuper }: { isSuper: boolean }) {
     <div className="space-y-5">
       <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
         <Stat label="Registered" value={all.filter((r) => r.entries.length || r.profile?.role === "participant").length} />
-        <Stat label="Paid" value={data.payments.filter((p) => p.status === "paid").length} />
+        <Stat label="Paid or free" value={all.filter(isPaid).length} />
         <Stat label="Entries" value={data.entries.filter((e) => e.status === "active" && !isDemo(e)).length} />
         <Stat label="Added by hand" value={handAdded} />
       </div>
       {note}
-      <Card title="Add a dancer by hand" aside={<span className="text-sm text-ink/55">Walk-ins who paid at the door, or invited dancers. Counted as paid. They show up in the list below.</span>}>
-        <form onSubmit={addGuest} className="grid gap-3 sm:grid-cols-4">
+      <Card title="Add a dancer by hand" aside={<span className="text-sm text-ink/55">Walk-ins and invited dancers. Not-paid walk-ins can&apos;t be drawn into battles until you mark them paid in the list below.</span>}>
+        <form onSubmit={addGuest} className="grid gap-3 sm:grid-cols-3">
           <Field label="Category">
             <select required value={guest.category} onChange={(e) => setGuest({ ...guest, category: e.target.value })} className={inputCls}>
               <option value="" disabled>—</option>
@@ -392,7 +411,13 @@ function Dancers({ isSuper }: { isSuper: boolean }) {
           </Field>
           <Field label="Dancer ID (if they have an account)"><input value={guest.code} onChange={(e) => setGuest({ ...guest, code: e.target.value })} placeholder="KJ-0042" className={inputCls} /></Field>
           <Field label="…or name"><input value={guest.name} maxLength={120} onChange={(e) => setGuest({ ...guest, name: e.target.value })} className={inputCls} /></Field>
-          <div className="flex flex-col gap-2 self-end"><label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={guest.invited} onChange={(e) => setGuest({ ...guest, invited: e.target.checked })} className="h-4 w-4 accent-ink" />Invited (skips prelims)</label><Btn type="submit" disabled={busy}>Add</Btn></div>
+          <Field label="Payment" hint={guest.code ? "Dancers with an account pay through the Payments tab." : undefined}>
+            <select disabled={!!guest.code} value={guest.pay} onChange={(e) => setGuest({ ...guest, pay: e.target.value as GuestPay })} className={inputCls}>
+              <option value="paid">Paid at the door</option><option value="unpaid">Not paid yet</option><option value="waived">Free (invited / guest)</option>
+            </select>
+          </Field>
+          <Field label="Amount received"><input disabled={!!guest.code || guest.pay !== "paid"} value={guest.amount} maxLength={30} onChange={(e) => setGuest({ ...guest, amount: e.target.value })} placeholder="Rp 150.000" className={inputCls} /></Field>
+          <div className="flex flex-col gap-2 self-end"><label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={guest.invited} onChange={(e) => setGuest({ ...guest, invited: e.target.checked, pay: e.target.checked && guest.pay === "paid" ? "waived" : guest.pay })} className="h-4 w-4 accent-ink" />Invited (skips prelims)</label><Btn type="submit" disabled={busy}>Add</Btn></div>
         </form>
       </Card>
       <nav className="-mx-4 flex gap-1 overflow-x-auto px-4 pb-1 [scrollbar-width:none]" aria-label="Filter by category">
@@ -403,6 +428,9 @@ function Dancers({ isSuper }: { isSuper: boolean }) {
       <div className="flex flex-wrap items-center gap-3">
         <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search name, ID, crew, city, email" className={`${inputCls} max-w-md`} />
         <Btn kind="ghost" onClick={csv}>Download CSV{cat !== "all" ? ` (${catName(cat)})` : ""}</Btn>
+        <div className="flex gap-1">
+          {([["any", "Any payment"], ["paid", "Paid / free"], ["unpaid", "Not paid"]] as const).map(([k, t]) => <button key={k} onClick={() => setPayFilter(k)} className={`rounded-full px-3 py-1 text-sm font-bold ${payFilter === k ? "bg-ink text-paper" : "bg-white"}`}>{t}</button>)}
+        </div>
         <span className="text-sm text-ink/55">{shown.length} shown</span>
       </div>
       <div className="paper overflow-x-auto">
@@ -418,7 +446,12 @@ function Dancers({ isSuper }: { isSuper: boolean }) {
                     <td className="px-3 py-2 font-bold">{p ? p.code : <Pill>{r.guest?.invited ? "invited" : "walk-in"}</Pill>}</td>
                     <td className="px-3 py-2"><b>{label(r)}</b>{p && <><br /><span className="text-ink/55">{p.name}</span></>}{p && p.role !== "participant" && <><br /><span className="text-xs text-stamp">account is {p.role}</span></>}</td>
                     <td className="px-3 py-2">{p ? [p.crew, p.city, p.country].filter(Boolean).join(" · ") : <span className="text-ink/55">added by the team</span>}</td>
-                    <td className="px-3 py-2">{!p ? <Pill tone="ok">Paid</Pill> : pay.get(p.id) === "paid" ? <Pill tone="ok">Paid</Pill> : pay.get(p.id) ? <Pill tone="warn">{pay.get(p.id)}</Pill> : <Pill>—</Pill>}</td>
+                    <td className="px-3 py-2">{r.guest ? (
+                      <div className="space-y-1">
+                        <button disabled={busy} onClick={() => setPayOpen(payOpen === r.guest!.id ? null : r.guest!.id)} title="Change payment"><Pill tone={GUEST_PAY[guestPay(r.guest)].tone}>{GUEST_PAY[guestPay(r.guest)].label} ✎</Pill></button>
+                        {(r.guest.guest_pay_amount || r.guest.guest_pay_method) && <p className="text-xs text-ink/55">{[r.guest.guest_pay_amount, r.guest.guest_pay_method].filter(Boolean).join(" · ")}</p>}
+                      </div>
+                    ) : pay.get(p!.id) === "paid" ? <Pill tone="ok">Paid</Pill> : pay.get(p!.id) ? <Pill tone="warn">{pay.get(p!.id)}</Pill> : <Pill>—</Pill>}</td>
                     <td className="px-3 py-2">{p?.checked_in_at ? "✓" : ""}</td>
                     <td className="px-3 py-2">
                       {visibleEntries(r).map((e) => (
@@ -436,6 +469,13 @@ function Dancers({ isSuper }: { isSuper: boolean }) {
                     </td>
                     {isSuper && <td className="whitespace-nowrap px-3 py-2 text-right"><button disabled={busy} onClick={() => setEditing(open ? null : r.key)} className="font-semibold underline">{open ? "Close" : "Edit"}</button></td>}
                   </tr>
+                  {r.guest && payOpen === r.guest.id && (
+                    <tr className="border-b border-ink/10 bg-gold/20">
+                      <td colSpan={7} className="px-3 pb-4 pt-1">
+                        <GuestPayment e={r.guest} busy={busy} run={run} onDone={async () => { setPayOpen(null); await load(); }} />
+                      </td>
+                    </tr>
+                  )}
                   {open && isSuper && (
                     <tr className="border-b border-ink/10 bg-kj/20">
                       <td colSpan={7} className="px-3 pb-4 pt-1">
@@ -449,6 +489,40 @@ function Dancers({ isSuper }: { isSuper: boolean }) {
             {!shown.length && <tr><td colSpan={7} className="px-3 py-6 text-center text-ink/55">No one registered{cat !== "all" ? ` in ${catName(cat)}` : ""} yet.</td></tr>}
           </tbody>
         </table>
+      </div>
+    </div>
+  );
+}
+
+/** Payment for a dancer added by hand (no account): status, how, how much and a note. Any team member. */
+function GuestPayment({ e, busy, run, onDone }: { e: Entry; busy: boolean; run: (fn: () => Promise<unknown>, ok?: string) => Promise<boolean>; onDone: () => Promise<void> }) {
+  const [v, setV] = useState({ status: guestPay(e), method: e.guest_pay_method ?? "", amount: e.guest_pay_amount ?? "", note: e.guest_pay_note ?? "" });
+  const save = () => run(async () => {
+    try {
+      await must(sb().from("kj_entries").update({ guest_pay_status: v.status, guest_pay_method: v.method.trim(), guest_pay_amount: v.amount.trim(), guest_pay_note: v.note.trim() }).eq("id", e.id));
+    } catch (x) { throw payErr(x); }
+    await log("payment.walkin", { entry: e.id, dancer: e.guest_name, status: v.status, amount: v.amount.trim(), method: v.method.trim() });
+    await onDone();
+  }, `${e.guest_name}: ${GUEST_PAY[v.status].label.toLowerCase()}.`);
+  return (
+    <div className="space-y-3">
+      <p className="label text-ink/60">Payment · {e.guest_name}{e.guest_pay_by ? ` · last changed by ${e.guest_pay_by}${e.guest_pay_at ? `, ${new Date(e.guest_pay_at).toLocaleString()}` : ""}` : ""}</p>
+      <div className="grid gap-3 sm:grid-cols-4">
+        <Field label="Status">
+          <select value={v.status} onChange={(x) => setV({ ...v, status: x.target.value as GuestPay })} className={inputCls}>
+            <option value="paid">Paid</option><option value="unpaid">Not paid yet</option><option value="waived">Free (invited / guest)</option>
+          </select>
+        </Field>
+        <Field label="Method">
+          <input list="kj-pay-methods" value={v.method} maxLength={30} onChange={(x) => setV({ ...v, method: x.target.value })} placeholder="cash, QRIS, transfer" className={inputCls} />
+        </Field>
+        <Field label="Amount"><input value={v.amount} maxLength={30} onChange={(x) => setV({ ...v, amount: x.target.value })} placeholder="Rp 150.000" className={inputCls} /></Field>
+        <Field label="Note"><input value={v.note} maxLength={300} onChange={(x) => setV({ ...v, note: x.target.value })} className={inputCls} /></Field>
+      </div>
+      <datalist id="kj-pay-methods"><option value="cash" /><option value="QRIS" /><option value="transfer" /><option value="PayPal" /></datalist>
+      <div className="flex gap-2">
+        <Btn disabled={busy} onClick={save}>Save payment</Btn>
+        <Btn kind="ghost" disabled={busy} onClick={() => onDone()}>Cancel</Btn>
       </div>
     </div>
   );

@@ -81,7 +81,7 @@ Everyone signs in at **`/dashboard`** with an email link (or Google, once enable
 Admins (`kj_admins`) get the team console plus a **Roles** tab and a "View as" switcher. Only admins can grant judge / mc / team.
 An admin can also judge: in the Judge view press **Make me a judge** (the team console stays available through "View as").
 
-**Rehearsal:** in Competition, an admin can **Load demo dancers** (names start with "Demo ·") to try the whole flow — draw heats, judge on phones, build the bracket, run 7 to Smoke — then **Clear demo data**. The team can also add walk-in dancers by hand in the Dancers tab; they count as paid.
+**Rehearsal:** in Competition, an admin can **Load demo dancers** (names start with "Demo ·") to try the whole flow — draw heats, judge on phones, build the bracket, run 7 to Smoke — then **Clear demo data**. The team can also add walk-in dancers by hand in the Dancers tab with a payment status (paid at the door, not paid yet, or free for invited guests; migration `20261122000000_kalcerjam_walkin_payments.sql`). Click a walk-in's payment pill in the list to change it, with method, amount and a note. Walk-ins marked not paid aren't drawn into battles.
 
 Participant lists sync live (Realtime on `kj_entries`, migration `20261115000000_kalcerjam_sync.sql`) to the team roster, the judges' Participants tab and the public Categories page.
 

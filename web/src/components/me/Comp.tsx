@@ -43,11 +43,12 @@ export async function assertPanel(cat: Category) {
 
 export const log = (action: string, detail: Record<string, unknown>) => sb().from("kj_log").insert({ action, detail }).then(() => undefined);
 
-/** Entry added by the team by name (walk-in paid at the door, or demo data): no account, counts as paid. */
+/** Entry added by the team by name (walk-in or demo data): no account. Paid unless the team marked it unpaid. */
 export const isManual = (e: Entry) => !e.dancer_id && !!e.guest_name;
 
 /** Why an entry can or can't battle yet. */
 export function entryState(d: CompData, cat: Category, e: Entry): "invited" | "walk-in" | "confirmed" | "unpaid" | "partner" {
+  if (isManual(e) && e.guest_pay_status === "unpaid") return "unpaid";
   if (e.invited) return "invited";
   if (isManual(e)) return "walk-in";
   const paid = new Set(d.payments.filter((p) => p.status === "paid").map((p) => p.dancer_id));
