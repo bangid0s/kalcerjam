@@ -34,6 +34,8 @@ const FIELD_HELP: Record<string, string> = {
   googleLogin: "Show 'Continue with Google' on the sign-in page. Enable the Google provider in Supabase Auth first",
   paymentInfo: "Shown to dancers on their dashboard next to the fee: bank / QRIS / PayPal details",
   url: "Optional link",
+  video: "YouTube link (watch, youtu.be, shorts or embed). Plays muted on loop behind the hero. Leave empty for image only",
+  overlay: "0–100. How much Kalcer green covers the hero image/video. Higher = easier to read the text",
 };
 
 export function humanize(key: string) {

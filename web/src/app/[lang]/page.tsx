@@ -4,10 +4,39 @@ import { getLang } from "@/lib/meta";
 import { getContent } from "@/lib/cms";
 import { SectionTag, SponsorLogo } from "@/components/bits";
 import { Countdown } from "@/components/client";
+import { youtubeId, youtubeBackgroundSrc } from "@/lib/youtube";
 
 const section = "mx-auto mt-24 max-w-7xl px-4 md:mt-32 md:px-8";
 const h2 = "display mt-6 text-[clamp(3rem,9vw,7rem)]";
 const card = "rounded-2xl p-6 md:p-10";
+
+/** Full-bleed image and/or muted looping YouTube video behind the hero, tinted with Kalcer green. */
+function HeroMedia({ image, video, overlay }: { image: string; video: string; overlay: number }) {
+  const id = youtubeId(video);
+  if (!id && !image) return null;
+  const tint = Math.min(100, Math.max(0, Number.isFinite(overlay) ? overlay : 60)) / 100;
+  return (
+    <div aria-hidden className="pointer-events-none absolute inset-0 -z-10 overflow-hidden [container-type:size]">
+      {image && (
+        /* eslint-disable-next-line @next/next/no-img-element -- CMS URL from any host */
+        <img src={image} alt="" fetchPriority="high" className="absolute inset-0 h-full w-full object-cover" />
+      )}
+      {id && (
+        // Sized to cover the box at 16:9 whatever its shape, like object-fit: cover. Hidden for
+        // reduced-motion visitors, who get the still image instead.
+        <iframe
+          src={youtubeBackgroundSrc(id)}
+          title="Background video"
+          tabIndex={-1}
+          allow="autoplay; encrypted-media; picture-in-picture"
+          referrerPolicy="strict-origin-when-cross-origin"
+          className="absolute left-1/2 top-1/2 h-[max(100cqh,56.25cqw)] w-[max(100cqw,177.78cqh)] -translate-x-1/2 -translate-y-1/2 border-0 motion-reduce:hidden"
+        />
+      )}
+      <div className="absolute inset-0 bg-kj" style={{ opacity: tint }} />
+    </div>
+  );
+}
 
 function Arrow() {
   return (
@@ -43,7 +72,8 @@ export default async function Home({ params }: PageProps<"/[lang]">) {
       <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd).replace(/</g, "\\u003c") }} />
 
       {/* ───── HERO: event banner. Steps left, logo over the year, info panel along the bottom. ───── */}
-      <section className="overflow-hidden bg-kj pt-24 md:pt-28">
+      <section className="relative isolate overflow-hidden bg-kj pt-24 md:pt-28">
+        <HeroMedia image={h.hero.image} video={h.hero.video} overlay={h.hero.overlay} />
         <div className="mx-auto flex max-w-7xl flex-col gap-10 px-4 pb-6 md:px-8 md:pb-10 lg:block">
           <div className="contents lg:grid lg:grid-cols-[16rem_1fr] lg:gap-12">
             <div className="lg:col-start-2 lg:row-start-1">
