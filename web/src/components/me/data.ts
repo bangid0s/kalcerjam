@@ -23,7 +23,10 @@ export type Category = {
 export type Entry = {
   id: number; category: string; dancer_id: string | null; partner_id: string | null; partner_status: "pending" | "accepted" | "declined" | null;
   guest_name: string | null; invited: boolean; team_name: string; seed: number | null; status: "active" | "withdrawn" | "disqualified"; created_at: string;
+  /** Walk-ins and invited dancers without an account (no dancer_id): paid at the door, not yet, or free. */
+  guest_pay_status?: GuestPay; guest_pay_method?: string; guest_pay_amount?: string; guest_pay_note?: string; guest_pay_at?: string | null; guest_pay_by?: string | null;
 };
+export type GuestPay = "paid" | "unpaid" | "waived";
 export type PublicEntry = { id: number; category: string; seed: number | null; status: string; invited: boolean; label: string; code: string | null; crew: string; city: string; country: string };
 export type Battle = {
   id: number; category: string; kind: "prelim" | "bracket" | "smoke" | "showcase"; round: number; slot: number; a_entry: number | null; b_entry: number | null;
