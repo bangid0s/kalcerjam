@@ -84,6 +84,13 @@ export const defaults = {
   },
 
   home: {
+    // Hero background. A YouTube link plays muted, autoplaying and looping behind the banner;
+    // the image shows while it loads, for visitors who prefer reduced motion, or alone if no video.
+    hero: {
+      video: "",
+      image: "",
+      overlay: 60, // % of Kalcer green laid over the media so the type stays readable
+    },
     howToEnter: t("How to enter", "Cara ikut"),
     steps: [t("Sign up", "Daftar akun"), t("Build your profile", "Isi profil"), t("Pick categories", "Pilih kategori"), t("Pay once", "Bayar sekali"), t("Get your QR pass", "Dapat QR pass")],
     numbersTitle: t("Two days in numbers", "Dua hari dalam angka"),
