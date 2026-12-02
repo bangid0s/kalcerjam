@@ -56,3 +56,13 @@ body {
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation: none !important; transition: none !important; scroll-behavior: auto !important; }
 }
+
+/* ── /admin ─────────────────────────────────────────────────────────────── */
+@keyframes kj-pop { from { opacity: 0; transform: translateY(6px) scale(.98); } to { opacity: 1; transform: none; } }
+.kj-pop { animation: kj-pop .16s ease-out; }
+.kj-grow { field-sizing: content; min-height: 4.5rem; max-height: 24rem; }
+/* Edited-but-unsaved field: a lime bar in the card's gutter */
+.kj-changed { position: relative; }
+.kj-changed::before { content: ""; position: absolute; left: -.85rem; top: .15rem; bottom: .15rem; width: 3px; border-radius: 2px; background: var(--color-kj); }
+@media (min-width: 768px) { .kj-changed::before { left: -1.25rem; } }
+.kj-scroll { scrollbar-width: thin; scrollbar-color: rgb(255 255 255 / .2) transparent; }
