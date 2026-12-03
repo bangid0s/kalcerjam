@@ -2,20 +2,20 @@
 
 import { useState } from "react";
 import {
-  bracketSizeFor, firstRound, nextSlot, prelimPairs, propagate, rankPrelims, roundCount, roundLabel,
+  applyTiebreaks, bracketSizeFor, cutTiebreak, firstRound, nextSlot, prelimPairs, propagate, rankPrelims, roundCount, roundLabel, separateCrews,
   fromPanel, rankShowcase, smokeApply, smokeBattle, smokeLeaders, smokeStart, type Pairing, type Smoke,
 } from "@/lib/tournament";
-import { entryName, formatOf, loadBoard, must, needsPanel, panelOf, runOrder, sb, tallyFor, useLive, FORMATS, PHASES, SHOWCASE_LABELS, type Battle, type Board, type Category, type Entry, type Payment, type ScoreRow, type ShowcaseRow, type Vote } from "./data";
+import { entryName, formatOf, loadBoard, must, needsPanel, panelOf, runOrder, sb, tallyFor, useLive, FORMATS, PHASES, SHOWCASE_LABELS, type Battle, type Board, type Category, type Entry, type NoteRow, type Payment, type ScoreRow, type ShowcaseRow, type Vote } from "./data";
 import { BracketView, SmokeView } from "./boards";
 import { Btn, Card, Notice, Pill, useAction } from "./ui";
 import { Categories } from "./Categories";
 import { PanelEditor, PanelsOverview, judgeName } from "./Panels";
 
 export type JudgeInfo = { id: string; name: string; stage_name: string; email: string | null };
-export type CompData = { board: Board; entries: Entry[]; payments: Payment[]; scores: ScoreRow[]; votes: Vote[]; judges: JudgeInfo[]; showcase: ShowcaseRow[] };
+export type CompData = { board: Board; entries: Entry[]; payments: Payment[]; scores: ScoreRow[]; votes: Vote[]; judges: JudgeInfo[]; showcase: ShowcaseRow[]; notes: NoteRow[] };
 
 export async function loadComp(): Promise<CompData> {
-  const [board, entries, payments, scores, votes, judges, showcase] = await Promise.all([
+  const [board, entries, payments, scores, votes, judges, showcase, notes] = await Promise.all([
     loadBoard(),
     must(sb().from("kj_entries").select("*").order("id")),
     must(sb().from("kj_payments").select("*")),
@@ -24,10 +24,12 @@ export async function loadComp(): Promise<CompData> {
     must(sb().from("kj_profiles").select("id, name, stage_name, email").eq("role", "judge").order("stage_name")),
     // Before the showcase migration the table is missing: treat it as empty so the rest still works.
     sb().from("kj_showcase_scores").select("*"),
+    // Judges' private notes (event-day migration): missing table = no notes.
+    sb().from("kj_judge_notes").select("entry_id,judge_id,note"),
   ]);
   return {
     board, entries: entries as Entry[], payments: payments as Payment[], scores: scores as ScoreRow[], votes: votes as Vote[],
-    judges: judges as JudgeInfo[], showcase: (showcase.data ?? []) as ShowcaseRow[],
+    judges: judges as JudgeInfo[], showcase: (showcase.data ?? []) as ShowcaseRow[], notes: (notes.data ?? []) as NoteRow[],
   };
 }
 
@@ -67,6 +69,48 @@ export function confirmed(d: CompData, cat: Category): Entry[] {
 export async function putOnStage(b: Battle | null) {
   await must(sb().from("kj_battles").update({ status: "pending" }).eq("status", "live").neq("id", b?.id ?? -1));
   if (b) await must(sb().from("kj_battles").update({ status: "live" }).eq("id", b.id));
+}
+
+/** The people in an entry: account ids, an accepted partner, or a walk-in's name. */
+function peopleOf(d: CompData, id: number | null): string[] {
+  const e = id ? d.entries.find((x) => x.id === id) : undefined;
+  if (!e) return [];
+  return [e.dancer_id, e.partner_status === "accepted" ? e.partner_id : null, e.guest_name ? `guest:${e.guest_name.trim().toLowerCase()}` : null].filter((x): x is string => !!x);
+}
+
+/** Someone in this battle just danced (or is on stage right now) in another category: a warning to show before calling it. */
+export function clashWarning(d: CompData, b: Battle): string | null {
+  const mine = new Set([b.a_entry, b.b_entry].flatMap((id) => peopleOf(d, id)));
+  if (!mine.size) return null;
+  const others = d.board.battles.filter((x) => x.category !== b.category && x.id !== b.id);
+  const live = others.find((x) => x.status === "live");
+  const last = others.filter((x) => x.status === "done" && x.decided_at).sort((x, y) => (y.decided_at ?? "").localeCompare(x.decided_at ?? ""))[0];
+  for (const [other, when] of [[live, "is on stage right now"], [last, "just battled"]] as const) {
+    if (!other) continue;
+    const hit = [other.a_entry, other.b_entry].find((id) => peopleOf(d, id).some((p) => mine.has(p)));
+    if (hit) return `${entryName(d.board, hit)} ${when} in ${d.board.cats.find((c) => c.slug === other.category)?.name ?? other.category}. Give them a breather?`;
+  }
+  return null;
+}
+
+/** Ask before putting a dancer straight back on stage. */
+export const okToStage = (d: CompData, b: Battle) => {
+  const w = clashWarning(d, b);
+  return !w || confirm(`${w}\n\nPut this battle on stage anyway?`);
+};
+
+/** Names of panel judges who haven't scored everyone in this heat / crew slot yet. */
+export function missingJudges(d: CompData, b: Battle): string[] {
+  const seats = panelOf(d.board, b.category);
+  const rows: { entry_id: number; judge_id: string }[] = b.kind === "showcase" ? d.showcase : d.scores;
+  const ids = [b.a_entry, b.b_entry].filter((x): x is number => !!x);
+  return d.judges.filter((j) => seats.includes(j.id) && !ids.every((id) => rows.some((r) => r.entry_id === id && r.judge_id === j.id))).map(judgeName);
+}
+
+/** Who still has to score: "waiting for Ana, Budi". */
+function Missing({ d, b }: { d: CompData; b: Battle }) {
+  const who = missingJudges(d, b);
+  return who.length ? <span className="block text-xs text-stamp">Waiting for {who.join(", ")}</span> : null;
 }
 
 export function Comp({ isAdmin = false, initial = null }: { isAdmin?: boolean; initial?: string | null }) {
@@ -143,6 +187,11 @@ function CategoryPanel({ d, cat, isAdmin, reload }: { d: CompData; cat: Category
         <div className="grid gap-3 text-sm sm:grid-cols-2 lg:grid-cols-4">
           <Toggle label="Registration open" on={cat.registration_open} onClick={() => setCat({ registration_open: !cat.registration_open })} disabled={busy} />
           <Toggle label="Dancers can see their scores" on={cat.results_published} onClick={() => setCat({ results_published: !cat.results_published })} disabled={busy} />
+          {(formatOf(cat) === "bracket" || formatOf(cat) === "prelims_bracket") && (
+            <Toggle label="Keep crewmates apart in round 1" on={!!cat.separate_crews} disabled={busy || cat.phase === "bracket" || cat.phase === "finished"}
+              onClick={() => setCat({ separate_crews: !cat.separate_crews })}
+              hint="When the bracket is drawn, dancers from the same crew won't meet in the first round if a swap can avoid it." />
+          )}
           {formatOf(cat) === "showcase" ? null : cat.smoke ? (
             <NumberSetting label="Points to win" value={cat.smoke_target} min={1} max={20} disabled={busy || cat.phase === "smoke"} onSave={(v) => setCat({ smoke_target: v })} />
           ) : (
@@ -169,14 +218,14 @@ function CategoryPanel({ d, cat, isAdmin, reload }: { d: CompData; cat: Category
           )}
           {cat.phase === "setup" && formatOf(cat) === "prelims_bracket" && (
             <>
-              <Btn disabled={busy} onClick={startPrelims}>Draw prelim heats</Btn>
-              <Btn kind="ghost" disabled={busy} onClick={() => go(() => buildBracket(cat, shuffle(conf.map((e) => e.id))), "Bracket built with a random draw.")}>Skip prelims → random bracket</Btn>
+              <Btn disabled={busy} onClick={startPrelims} title="Pairs confirmed dancers into random heats of two. Needs a judge panel.">Draw prelim heats</Btn>
+              <Btn kind="ghost" disabled={busy} onClick={() => confirm(`Skip prelims and draw a random bracket for ${cat.name}?`) && go(() => buildBracket(cat, shuffle(conf.map((e) => e.id)), d), "Bracket built with a random draw.")} title="No prelim scoring: everyone confirmed goes into a random bracket (capped at the max bracket size).">Skip prelims → random bracket</Btn>
             </>
           )}
           {cat.phase === "setup" && formatOf(cat) === "bracket" && (
-            <Btn disabled={busy || conf.length < 2} onClick={() => go(() => buildBracket(cat, shuffle(conf.map((e) => e.id))), "Bracket built with a random draw.")}>Draw bracket ({conf.length} dancers)</Btn>
+            <Btn disabled={busy || conf.length < 2} onClick={() => go(() => buildBracket(cat, shuffle(conf.map((e) => e.id)), d), "Bracket built with a random draw.")}>Draw bracket ({conf.length} dancers)</Btn>
           )}
-          <Btn kind="danger" disabled={busy || cat.phase === "setup" && !battles.length} onClick={reset}>Reset category</Btn>
+          <Btn kind="danger" disabled={busy || cat.phase === "setup" && !battles.length} onClick={reset} title="Deletes heats, scores, votes and the bracket for this category. Entries and payments stay.">Reset category</Btn>
         </div>
       </Card>
 
@@ -192,9 +241,9 @@ function CategoryPanel({ d, cat, isAdmin, reload }: { d: CompData; cat: Category
   );
 }
 
-function Toggle({ label, on, onClick, disabled }: { label: string; on: boolean; onClick: () => void; disabled?: boolean }) {
+function Toggle({ label, on, onClick, disabled, hint }: { label: string; on: boolean; onClick: () => void; disabled?: boolean; hint?: string }) {
   return (
-    <button onClick={onClick} disabled={disabled} className="flex items-center gap-2 text-left disabled:opacity-40" role="switch" aria-checked={on}>
+    <button onClick={onClick} disabled={disabled} title={hint} className="flex items-center gap-2 text-left disabled:opacity-40" role="switch" aria-checked={on}>
       <span className={`relative h-6 w-11 shrink-0 rounded-full transition-colors ${on ? "bg-ink" : "bg-ink/20"}`}><span className={`absolute top-0.5 h-5 w-5 rounded-full bg-white transition-all ${on ? "left-[1.4rem]" : "left-0.5"}`} /></span>
       <span className="font-semibold">{label}</span>
     </button>
@@ -220,26 +269,18 @@ export const shuffle = <X,>(xs: X[]) => {
 
 function Prelims({ d, cat, reload }: { d: CompData; cat: Category; reload: () => Promise<void> }) {
   const { busy, run, note } = useAction();
-  const heats = d.board.battles.filter((b) => b.category === cat.slug && b.kind === "prelim").sort((x, y) => x.slot - y.slot);
-  const ids = [...new Set(heats.flatMap((h) => [h.a_entry, h.b_entry]).filter((x): x is number => !!x))];
+  const { heats: all, ranked, cut, panel, missing, tiebreak, openTiebreak, tiebreaks } = prelimStanding(d, cat);
+  const heats = [...all].sort((x, y) => x.slot - y.slot);
   const seats = panelOf(d.board, cat.slug);
   const scores = fromPanel(d.scores, seats);
-  const ranked = rankPrelims(ids, scores.filter((s) => ids.includes(s.entry_id)));
-  const panel = Math.max(seats.length, 1);
   const go = (fn: () => Promise<unknown>, ok?: string) => run(async () => { await fn(); await reload(); }, ok);
-  const cut = bracketSizeFor(ranked.length, cat.bracket_size);
-  const missing = ranked.filter((r) => r.judges < panel).length;
+  const stage = (b: Battle) => okToStage(d, b) && go(() => putOnStage(b));
+  const notesFor = (id: number) => d.notes.filter((n) => n.entry_id === id && n.note.trim());
 
   const build = () => {
     if (missing && !confirm(`${missing} dancer(s) don't have scores from every judge yet. Build anyway?`)) return;
-    const cutTie = ranked[cut - 1] && ranked[cut] && ranked[cut - 1].total === ranked[cut].total && ranked[cut - 1].rank === ranked[cut].rank;
-    if (cutTie && !confirm("There's a tie on the cut line. Build anyway (lower entry id goes through)? You may prefer a tie-break showcase first.")) return;
-    go(async () => {
-      const top = ranked.slice(0, cut).map((r) => r.entry);
-      for (const [i, id] of top.entries()) await must(sb().from("kj_entries").update({ seed: i + 1 }).eq("id", id));
-      await log("prelims.lock", { category: cat.slug, qualified: top });
-      await buildBracket(cat, top);
-    }, "Bracket built.");
+    if (tiebreak && !confirm(`${entryName(d.board, tiebreak[0])} and ${entryName(d.board, tiebreak[1])} are level on the cut line. Build anyway? ${entryName(d.board, tiebreak[0])} goes through on entry order — a tie-break battle is fairer.`)) return;
+    go(() => lockPrelims(d, cat), "Bracket built.");
   };
 
   return (
@@ -252,11 +293,11 @@ function Prelims({ d, cat, reload }: { d: CompData; cat: Category; reload: () =>
             const got = Math.min(...hid.map((id) => scores.filter((s) => s.entry_id === id).length));
             return (
               <li key={h.id} className={`flex flex-wrap items-center justify-between gap-2 py-2 ${h.status === "live" ? "-mx-2 rounded bg-stamp/10 px-2" : ""}`}>
-                <span><span className="text-sm text-ink/55">Heat {h.slot}</span> <b>{hid.map((id) => entryName(d.board, id)).join(" vs ")}</b>{hid.length === 1 && <span className="text-ink/55"> (solo)</span>}</span>
+                <span><span className="text-sm text-ink/55">Heat {h.slot}</span> <b>{hid.map((id) => entryName(d.board, id)).join(" vs ")}</b>{hid.length === 1 && <span className="text-ink/55"> (solo)</span>}{got < panel && <Missing d={d} b={h} />}</span>
                 <span className="flex flex-wrap items-center gap-2">
                   <Pill tone={got >= panel ? "ok" : "warn"}>{got}/{panel} scored</Pill>
                   {h.status === "live" ? <Pill tone="live">LIVE</Pill> : h.status === "done" ? <Pill>Done</Pill> : null}
-                  {h.status !== "live" && <Btn kind="ghost" disabled={busy} onClick={() => go(() => putOnStage(h))}>On stage</Btn>}
+                  {h.status !== "live" && <Btn kind="ghost" disabled={busy} onClick={() => stage(h)}>On stage</Btn>}
                   {h.status !== "done" && <Btn disabled={busy} onClick={() => go(() => must(sb().from("kj_battles").update({ status: "done" }).eq("id", h.id)))}>Done</Btn>}
                   {h.status === "done" && <button className="text-sm underline" disabled={busy} onClick={() => go(() => must(sb().from("kj_battles").update({ status: "pending" }).eq("id", h.id)))}>Reopen</button>}
                 </span>
@@ -269,7 +310,7 @@ function Prelims({ d, cat, reload }: { d: CompData; cat: Category; reload: () =>
       <Card title="Prelim ranking" aside={<span className="text-sm text-ink/60">Crew only. Never shown publicly.</span>}>
         <div className="overflow-x-auto">
           <table className="w-full text-left text-sm">
-            <thead className="text-ink/55"><tr><th className="py-1 pr-2">#</th><th className="pr-2">Dancer</th><th className="pr-2">Mind</th><th className="pr-2">Body</th><th className="pr-2">Soul</th><th className="pr-2">Total</th><th>Judges</th></tr></thead>
+            <thead className="text-ink/55"><tr><th className="py-1 pr-2">#</th><th className="pr-2">Dancer</th><th className="pr-2">Mind</th><th className="pr-2">Body</th><th className="pr-2">Soul</th><th className="pr-2">Total</th><th className="pr-2">Judges</th><th>Notes</th></tr></thead>
             <tbody>
               {ranked.map((r, i) => (
                 <tr key={r.entry} className={`border-t border-ink/10 ${i < cut ? "bg-kj/30" : ""} ${i === cut - 1 ? "border-b-4 border-b-ink" : ""}`}>
@@ -277,15 +318,35 @@ function Prelims({ d, cat, reload }: { d: CompData; cat: Category; reload: () =>
                   <td className="pr-2 font-semibold">{entryName(d.board, r.entry)}</td>
                   <td className="pr-2">{r.mind}</td><td className="pr-2">{r.body}</td><td className="pr-2">{r.soul}</td>
                   <td className="pr-2 font-bold">{r.total}</td>
-                  <td className={r.judges < panel ? "text-stamp" : ""}>{r.judges}/{panel}</td>
+                  <td className={`pr-2 ${r.judges < panel ? "text-stamp" : ""}`}>{r.judges}/{panel}</td>
+                  <td className="max-w-56 text-xs text-ink/70">{notesFor(r.entry).map((n) => <span key={n.judge_id} className="block"><b>{judgeName(d.judges.find((j) => j.id === n.judge_id) ?? { id: n.judge_id, name: "", stage_name: "Judge", email: null })}:</b> {n.note}</span>)}</td>
                 </tr>
               ))}
             </tbody>
           </table>
         </div>
-        <p className="mt-3 text-sm text-ink/60">Ties break on Soul, then Mind, then Body. <span className="text-stamp">*</span> = still level. Highlighted rows go through ({cut}).</p>
+        <p className="mt-3 text-sm text-ink/60">Ties break on Soul, then Mind, then Body, then any tie-break battle. <span className="text-stamp">*</span> = still level. Highlighted rows go through ({cut}). Notes are the judges&apos; private notes.</p>
+        {tiebreak && !openTiebreak && (
+          <div className="mt-4 rounded-xl bg-gold/40 p-3 text-sm">
+            <b>{entryName(d.board, tiebreak[0])}</b> and <b>{entryName(d.board, tiebreak[1])}</b> are level on the cut line. Only one goes through.
+            <div className="mt-2"><Btn disabled={busy} onClick={() => go(() => startTiebreak(cat, tiebreak), "Tie-break battle added to the running order. Put it on stage; the panel votes like a bracket battle.")}
+              title="Adds a one-off battle between the two. The judges vote; the winner takes the last spot.">Add tie-break battle</Btn></div>
+          </div>
+        )}
+        {[...tiebreaks].length > 0 && (
+          <ul className="mt-4 divide-y divide-ink/10 rounded-xl bg-paper px-3">
+            <li className="pt-2 label text-ink/55">Tie-break</li>
+            {tiebreaks.map((b) => (
+              <BattleRow key={b.id} d={d} b={b} busy={busy} onStage={() => stage(b)}
+                decide={(w) => go(() => decideTiebreak(cat, b, w))}
+                extra={() => go(() => extraRound(b))} noWalkover />
+            ))}
+          </ul>
+        )}
         <div className="mt-4 flex flex-wrap gap-2">
-          <Btn disabled={busy || ranked.length < 2} onClick={build}>Lock scores → build {roundLabel(bracketSizeFor(ranked.length, cat.bracket_size), 1)} bracket</Btn>
+          <Btn disabled={busy || ranked.length < 2 || !!openTiebreak} onClick={build}
+            title="Seeds the qualifiers and builds the bracket. Judges can no longer change prelim scores.">Lock scores → build {roundLabel(bracketSizeFor(ranked.length, cat.bracket_size), 1)} bracket</Btn>
+          {openTiebreak && <span className="self-center text-sm text-ink/60">Decide the tie-break first.</span>}
         </div>
       </Card>
     </>
@@ -296,11 +357,16 @@ function Prelims({ d, cat, reload }: { d: CompData; cat: Category; reload: () =>
 
 const toPairing = (b: Battle): Pairing => ({ round: b.round, slot: b.slot, a: b.a_entry, b: b.b_entry, winner: b.winner_entry });
 
-export async function buildBracket(cat: Category, seeded: number[]) {
+export async function buildBracket(cat: Category, seeded: number[], d?: CompData) {
   if (seeded.length < 2) throw new Error("Need at least 2 dancers for a bracket.");
   await assertPanel(cat);
   const size = bracketSizeFor(seeded.length, cat.bracket_size);
-  const top = seeded.slice(0, size);
+  let top = seeded.slice(0, size);
+  if (cat.separate_crews && d) {
+    const { order, swaps } = separateCrews(top, size, (id) => d.board.entries.get(id)?.crew ?? "");
+    top = order;
+    if (swaps.length) await log("bracket.separate_crews", { category: cat.slug, swaps });
+  }
   for (const [i, id] of top.entries()) await must(sb().from("kj_entries").update({ seed: i + 1 }).eq("id", id));
   const pairs = propagate(size, firstRound(top, size));
   await must(sb().from("kj_battles").delete().eq("category", cat.slug).eq("kind", "bracket"));
@@ -356,7 +422,7 @@ function BracketRun({ d, cat, reload }: { d: CompData; cat: Category; reload: ()
             <ul className="divide-y divide-ink/10">
               {mine.filter((b) => b.round === r).sort((x, y) => x.slot - y.slot).map((b) => (
                 <BattleRow key={b.id} d={d} b={b} busy={busy}
-                  onStage={() => go(() => putOnStage(b))}
+                  onStage={() => okToStage(d, b) && go(() => putOnStage(b))}
                   decide={(w, wo) => go(() => decideBracket(d, cat, b, w, wo))}
                   extra={() => go(() => must(sb().from("kj_battles").update({ vote_round: b.vote_round + 1 }).eq("id", b.id)))} />
               ))}
@@ -368,7 +434,7 @@ function BracketRun({ d, cat, reload }: { d: CompData; cat: Category; reload: ()
   );
 }
 
-function BattleRow({ d, b, busy, onStage, decide, extra }: { d: CompData; b: Battle; busy: boolean; onStage: () => void; decide: (w: number | null, walkover?: boolean) => void; extra: () => void }) {
+function BattleRow({ d, b, busy, onStage, decide, extra, noWalkover = false }: { d: CompData; b: Battle; busy: boolean; onStage: () => void; decide: (w: number | null, walkover?: boolean) => void; extra: () => void; noWalkover?: boolean }) {
   const seats = panelOf(d.board, b.category);
   const t = tallyFor(d.votes, b, seats);
   const ready = !!b.a_entry && !!b.b_entry;
@@ -396,12 +462,12 @@ function BattleRow({ d, b, busy, onStage, decide, extra }: { d: CompData; b: Bat
         <div className="mt-2 flex flex-wrap gap-1.5">
           <Btn kind={t.result === "a" ? "kj" : "ink"} disabled={busy} onClick={() => decide(b.a_entry)}>{name(b.a_entry)} wins</Btn>
           <Btn kind={t.result === "b" ? "kj" : "ink"} disabled={busy} onClick={() => decide(b.b_entry)}>{name(b.b_entry)} wins</Btn>
-          <Btn kind={t.result === "split" ? "kj" : "ghost"} disabled={busy} onClick={extra}>Extra round</Btn>
-          <select disabled={busy} value="" onChange={(e) => e.target.value && decide(Number(e.target.value), true)} className="rounded-full border-2 border-ink px-2 text-sm font-bold">
+          <Btn kind={t.result === "split" ? "kj" : "ghost"} disabled={busy} onClick={extra} title="Judges vote again on a fresh round. Earlier votes stay in the log.">Extra round</Btn>
+          {!noWalkover && <select disabled={busy} value="" onChange={(e) => e.target.value && decide(Number(e.target.value), true)} className="rounded-full border-2 border-ink px-2 text-sm font-bold">
             <option value="">Walkover…</option>
             <option value={b.a_entry!}>{name(b.a_entry)} goes through</option>
             <option value={b.b_entry!}>{name(b.b_entry)} goes through</option>
-          </select>
+          </select>}
         </div>
       )}
       {b.winner_entry && ready && <button disabled={busy} onClick={() => decide(null)} className="mt-1 text-xs text-ink/50 underline hover:text-stamp">Undo result</button>}
@@ -498,7 +564,7 @@ function SmokeRun({ d, cat, reload }: { d: CompData; cat: Category; reload: () =
             <p className="text-sm text-ink/60">Exchange {cur.slot}{cur.vote_round > 1 ? ` · extra round ${cur.vote_round - 1}` : ""} · the team decides, no judge votes</p>
             <p className="display text-3xl">{name(cur.a_entry)} <span className="text-ink/40">vs</span> {name(cur.b_entry)}</p>
             <div className="mt-3 flex flex-wrap gap-2">
-              {cur.status !== "live" && <Btn kind="ghost" disabled={busy} onClick={() => run(async () => { await putOnStage(cur); await reload(); })}>On stage</Btn>}
+              {cur.status !== "live" && <Btn kind="ghost" disabled={busy} onClick={() => okToStage(d, cur) && run(async () => { await putOnStage(cur); await reload(); })}>On stage</Btn>}
               <Btn disabled={busy} onClick={() => win(cur.a_entry!)}>{name(cur.a_entry)} wins</Btn>
               <Btn disabled={busy} onClick={() => win(cur.b_entry!)}>{name(cur.b_entry)} wins</Btn>
               <Btn kind="ghost" disabled={busy} onClick={() => run(async () => { await must(sb().from("kj_battles").update({ vote_round: cur.vote_round + 1 }).eq("id", cur.id)); await reload(); })}>Extra round</Btn>
@@ -547,22 +613,43 @@ export function prelimStanding(d: CompData, cat: Category) {
   const heats = d.board.battles.filter((b) => b.category === cat.slug && b.kind === "prelim");
   const ids = [...new Set(heats.flatMap((h) => [h.a_entry, h.b_entry]).filter((x): x is number => !!x))];
   const seats = panelOf(d.board, cat.slug);
-  const ranked = rankPrelims(ids, fromPanel(d.scores, seats).filter((s) => ids.includes(s.entry_id)));
+  const tiebreaks = d.board.battles.filter((b) => b.category === cat.slug && b.kind === "tiebreak").sort((x, y) => x.slot - y.slot);
+  const results = tiebreaks.filter((b) => b.status === "done" && b.winner_entry && b.a_entry && b.b_entry)
+    .map((b) => ({ winner: b.winner_entry!, loser: b.winner_entry === b.a_entry ? b.b_entry! : b.a_entry! }));
+  const ranked = applyTiebreaks(rankPrelims(ids, fromPanel(d.scores, seats).filter((s) => ids.includes(s.entry_id))), results);
   const cut = bracketSizeFor(ranked.length, cat.bracket_size);
   const panel = Math.max(seats.length, 1);
   const missing = ranked.filter((r) => r.judges < panel).length;
-  const cutTie = !!(ranked[cut - 1] && ranked[cut] && ranked[cut - 1].rank === ranked[cut].rank);
-  return { heats, ranked, cut, panel, missing, cutTie };
+  const tiebreak = cutTiebreak(ranked, cut);
+  const cutTie = !!tiebreak;
+  const openTiebreak = tiebreaks.find((b) => b.status !== "done") ?? null;
+  return { heats, ranked, cut, panel, missing, cutTie, tiebreak, tiebreaks, openTiebreak };
+}
+
+/** A one-off battle between the two dancers level on the cut line. The panel votes; the winner takes the spot. */
+export async function startTiebreak(cat: Category, [a, b]: [number, number]) {
+  await assertPanel(cat);
+  const { data } = await sb().from("kj_battles").select("slot").eq("category", cat.slug).eq("kind", "tiebreak").order("slot", { ascending: false }).limit(1);
+  const slot = ((data?.[0]?.slot as number | undefined) ?? 0) + 1;
+  await must(sb().from("kj_battles").insert({ category: cat.slug, kind: "tiebreak", round: 1, slot, a_entry: a, b_entry: b }));
+  await log("prelims.tiebreak", { category: cat.slug, a, b });
+}
+
+/** Record (or undo) a tie-break result. The prelim ranking picks it up straight away. */
+export async function decideTiebreak(cat: Category, b: Battle, winner: number | null) {
+  await must(sb().from("kj_battles").update({ winner_entry: winner, status: winner ? "done" : "pending", decided_at: winner ? new Date().toISOString() : null }).eq("id", b.id));
+  await log(winner ? "tiebreak.decide" : "tiebreak.undo", { category: cat.slug, battle: b.id, winner });
 }
 
 /** Lock prelim scores: seed the qualifiers, then build the bracket. */
 export async function lockPrelims(d: CompData, cat: Category) {
-  const { ranked, cut } = prelimStanding(d, cat);
+  const { ranked, cut, openTiebreak } = prelimStanding(d, cat);
+  if (openTiebreak) throw new Error("A tie-break battle is still open. Decide it first.");
   const top = ranked.slice(0, cut).map((r) => r.entry);
   for (const [i, id] of top.entries()) await must(sb().from("kj_entries").update({ seed: i + 1 }).eq("id", id));
   await must(sb().from("kj_battles").update({ status: "done" }).eq("category", cat.slug).eq("kind", "prelim"));
   await log("prelims.lock", { category: cat.slug, qualified: top });
-  await buildBracket(cat, top);
+  await buildBracket(cat, top, d);
 }
 
 export async function startSmoke(cat: Category, order: number[]) {
@@ -603,6 +690,7 @@ export async function smokeWin(d: CompData, cat: Category, cur: Battle, winner: 
 export async function decide(d: CompData, b: Battle, winner: number, walkover = false) {
   const cat = d.board.cats.find((c) => c.slug === b.category)!;
   if (b.kind === "smoke") return smokeWin(d, cat, b, winner);
+  if (b.kind === "tiebreak") return decideTiebreak(cat, b, winner);
   await decideBracket(d, cat, b, winner, walkover);
 }
 
@@ -656,7 +744,7 @@ function ShowcaseRun({ d, cat, reload }: { d: CompData; cat: Category; reload: (
   const go = (fn: () => Promise<unknown>, ok?: string) => run(async () => { await fn(); await reload(); }, ok);
   const finished = cat.phase === "finished";
   const lock = () => {
-    const warn = [missing ? `${missing} crew(s) don't have a score sheet from every judge yet.` : "", podiumTie ? "There's a tie for 3rd place (lower entry goes on the podium)." : ""].filter(Boolean).join(" ");
+    const warn = [missing ? `${missing} crew(s) don't have a score sheet from every judge yet.` : "", podiumTie ? "There's a tie for 3rd place: the crew that entered first goes on the podium." : ""].filter(Boolean).join(" ");
     if (!confirm(`${warn ? warn + "\n\n" : ""}Lock the scores for ${cat.name} and announce the podium? Judges can't change scores afterwards.`)) return;
     go(() => lockShowcase(d, cat), "Results locked. The podium is on the live page and the MC screen.");
   };
@@ -672,11 +760,11 @@ function ShowcaseRun({ d, cat, reload }: { d: CompData; cat: Category; reload: (
             const got = ranked.find((r) => r.entry === b.a_entry)?.judges ?? 0;
             return (
               <li key={b.id} className={`flex flex-wrap items-center justify-between gap-2 py-2 ${b.status === "live" ? "-mx-2 rounded bg-stamp/10 px-2" : ""}`}>
-                <span><span className="text-sm text-ink/55">No. {b.slot}</span> <b>{entryName(d.board, b.a_entry)}</b></span>
+                <span><span className="text-sm text-ink/55">No. {b.slot}</span> <b>{entryName(d.board, b.a_entry)}</b>{got < panel && <Missing d={d} b={b} />}</span>
                 <span className="flex flex-wrap items-center gap-2">
                   <Pill tone={got >= panel ? "ok" : "warn"}>{got}/{panel} scored</Pill>
                   {b.status === "live" ? <Pill tone="live">LIVE</Pill> : b.status === "done" ? <Pill>Done</Pill> : null}
-                  {!finished && b.status !== "live" && <Btn kind="ghost" disabled={busy} onClick={() => go(() => putOnStage(b))}>On stage</Btn>}
+                  {!finished && b.status !== "live" && <Btn kind="ghost" disabled={busy} onClick={() => okToStage(d, b) && go(() => putOnStage(b))}>On stage</Btn>}
                   {!finished && b.status !== "done" && <Btn disabled={busy} onClick={() => go(() => must(sb().from("kj_battles").update({ status: "done" }).eq("id", b.id)))}>Done</Btn>}
                   {!finished && b.status === "done" && <button className="text-sm underline" disabled={busy} onClick={() => go(() => must(sb().from("kj_battles").update({ status: "pending" }).eq("id", b.id)))}>Reopen</button>}
                 </span>
@@ -713,7 +801,7 @@ function ShowcaseRun({ d, cat, reload }: { d: CompData; cat: Category; reload: (
         </div>
         <p className="mt-3 text-sm text-ink/60">Each judge: 5 criteria × 1–20 (max 100) minus their deductions. Final = average of the panel. Ties break on Performance, then Choreography. <span className="text-stamp">*</span> = still level.</p>
         <div className="mt-4 flex flex-wrap gap-2">
-          {!finished && <Btn disabled={busy || !ranked.some((r) => r.judges)} onClick={lock}>Lock scores → announce top 3</Btn>}
+          {!finished && <Btn disabled={busy || !ranked.some((r) => r.judges)} onClick={lock} title="Judges can't change scores afterwards. The top 3 appear on the live page.">Lock scores → announce top 3</Btn>}
           {finished && <Btn kind="ghost" disabled={busy} onClick={unlock}>Reopen scoring</Btn>}
         </div>
       </Card>

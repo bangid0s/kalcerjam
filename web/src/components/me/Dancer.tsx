@@ -429,7 +429,7 @@ function MyBattles({ entryIds, lang }: { entryIds: number[]; lang: Lang }) {
   const catName = (slug: string) => board.cats.find((c) => c.slug === slug)?.name ?? slug;
   const label = (b: (typeof mineB)[number]) => {
     const c = board.cats.find((x) => x.slug === b.category);
-    return b.kind === "prelim" ? `Prelim heat ${b.slot}` : b.kind === "showcase" ? `Showcase · No. ${b.slot}` : b.kind === "smoke" ? `7 to Smoke · exchange ${b.slot}` : roundLabel(c?.bracket_size ?? 16, b.round);
+    return b.kind === "prelim" ? `Prelim heat ${b.slot}` : b.kind === "showcase" ? `Showcase · No. ${b.slot}` : b.kind === "smoke" ? `7 to Smoke · exchange ${b.slot}` : b.kind === "tiebreak" ? (lang === "id" ? "Tie-break prelim" : "Prelim tie-break") : roundLabel(c?.bracket_size ?? 16, b.round);
   };
   return (
     <Card title={t("battles")} className={live ? "ring-4 ring-stamp" : ""}>

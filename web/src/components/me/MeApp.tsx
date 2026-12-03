@@ -148,7 +148,7 @@ function Signed({ session, site, lang, setLang }: { session: Session; site: Site
         {firstVisit && current === "spectator" && <Welcome lang={lang} onDancer={() => { markWelcomed(); setRole("participant"); }} onWatch={markWelcomed} />}
         {current === "participant" && <Dancer profile={profile} reloadProfile={loadProfile} site={site} lang={lang} onSpectator={() => setRole("spectator")} />}
         {current === "spectator" && !firstVisit && <Spectator profile={profile} site={site} lang={lang} onDancer={() => setRole("participant")} />}
-        {current === "judge" && <Judge uid={uid} preview={profile.role !== "judge"} onBecomeJudge={isAdmin ? () => setRole("judge") : undefined} />}
+        {current === "judge" && <Judge uid={uid} lang={lang} preview={profile.role !== "judge"} onBecomeJudge={isAdmin ? () => setRole("judge") : undefined} />}
         {current === "mc" && <Mc />}
         {current === "team" && <Team isAdmin={isAdmin} isSuper={isSuper} site={site} />}
       </main>

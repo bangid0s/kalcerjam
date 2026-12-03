@@ -5,17 +5,18 @@ import { errMsg, must, sb, type Category, type Entry, type GuestPay, type Paymen
 import { Comp, log } from "./Comp";
 import { Show } from "./Show";
 import { Accounts } from "./Accounts";
+import { Ready } from "./Ready";
 import { JudgeCategoryPicker, loadJudgeSetup, setJudge, type JudgeSetup } from "./Panels";
 import type { Site } from "./MeApp";
 import { Btn, Card, Field, Notice, Pill, Stat, inputCls, useAction } from "./ui";
 import { waLink } from "./join";
 
-type Tab = "show" | "run" | "checkin" | "payments" | "dancers" | "people" | "accounts" | "log";
+type Tab = "ready" | "show" | "run" | "checkin" | "payments" | "dancers" | "people" | "accounts" | "log";
 
-export function Team({ isAdmin, isSuper = false }: { isAdmin: boolean; isSuper?: boolean; site: Site }) {
+export function Team({ isAdmin, isSuper = false, site }: { isAdmin: boolean; isSuper?: boolean; site: Site }) {
   const [tab, setTab] = useState<Tab>("show");
   const [focus, setFocus] = useState<string | null>(null);
-  const tabs: [Tab, string][] = [["show", "▶ Run show"], ["run", "Categories"], ["checkin", "Check-in"], ["payments", "Payments"], ["dancers", "Dancers"], ...(isAdmin ? [["people", "Roles"] as [Tab, string]] : []), ...(isSuper ? [["accounts", "★ Accounts"] as [Tab, string]] : []), ["log", "Log"]];
+  const tabs: [Tab, string][] = [["show", "▶ Run show"], ["ready", "✓ Ready?"], ["run", "Categories"], ["checkin", "Check-in"], ["payments", "Payments"], ["dancers", "Dancers"], ...(isAdmin ? [["people", "Roles"] as [Tab, string]] : []), ...(isSuper ? [["accounts", "★ Accounts"] as [Tab, string]] : []), ["log", "Log"]];
   return (
     <div className="space-y-5">
       <nav className="-mx-4 flex gap-1 overflow-x-auto px-4 pb-1 [scrollbar-width:none]" aria-label="Team tools">
@@ -23,6 +24,7 @@ export function Team({ isAdmin, isSuper = false }: { isAdmin: boolean; isSuper?:
           <button key={k} onClick={() => setTab(k)} className={`shrink-0 rounded-full px-4 py-2.5 text-sm font-bold ${tab === k ? "bg-ink text-paper" : "bg-white hover:bg-ink/10"}`}>{label}</button>
         ))}
       </nav>
+      {tab === "ready" && <Ready site={site} />}
       {tab === "show" && <Show openCategory={(slug) => { setFocus(slug); setTab("run"); }} />}
       {tab === "run" && <Comp key={focus ?? "all"} isAdmin={isAdmin} initial={focus} />}
       {tab === "checkin" && <CheckIn />}
