@@ -6,7 +6,7 @@
 // Votes and scores are never shown: they stay private to the crew.
 
 import { useEffect, useRef, useState } from "react";
-import { entryName, formatOf, isSolo, loadPublicBoard, runOrder, useLive, type Battle, type Board } from "@/components/me/data";
+import { dancersOf, entryName, formatOf, matchup, isSolo, loadPublicBoard, runOrder, useLive, type Battle, type Board } from "@/components/me/data";
 import { BracketView, PodiumView, SmokeView, battleTitle } from "@/components/me/boards";
 
 function useClock() {
@@ -81,7 +81,11 @@ export function ProjectorScreen() {
           <p className="label flex items-center gap-3 text-[2.4vh] text-stamp">
             <span className="h-[2vh] w-[2vh] animate-pulse rounded-full bg-stamp" />On stage · {battleTitle(board, live)}{live.vote_round > 1 ? ` · extra round ${live.vote_round - 1}` : ""}
           </p>
-          {live.b_entry ? (
+          {live.c_entry ? (
+            <div className="mt-[3vh] grid grid-cols-3 items-center gap-[3vw]">
+              {dancersOf(live).map((id) => <p key={id} className="display break-words text-center text-[clamp(3rem,9vh,8rem)] leading-none">{name(id)}</p>)}
+            </div>
+          ) : live.b_entry ? (
             <div className="mt-[3vh] grid grid-cols-[1fr_auto_1fr] items-center gap-[3vw]">
               <Side name={name(live.a_entry)} points={smoke?.points[String(live.a_entry)]} target={target} />
               <p className="display text-[8vh] text-kj">VS</p>
@@ -103,7 +107,7 @@ export function ProjectorScreen() {
           {next.map((b, i) => (
             <div key={b.id} className={i === 0 ? "" : "opacity-60"}>
               <p className="text-[1.8vh] text-paper/50">{battleTitle(board, b)}</p>
-              <p className="display truncate text-[3.6vh]">{name(b.a_entry)}{b.b_entry ? ` vs ${name(b.b_entry)}` : ""}</p>
+              <p className="display truncate text-[3.6vh]">{matchup(board, b)}</p>
             </div>
           ))}
         </footer>

@@ -1,7 +1,7 @@
 "use client";
 
 import type { ReactNode } from "react";
-import { entryName, formatOf, isSolo, loadPublicBoard, runOrder, useLive } from "@/components/me/data";
+import { dancersOf, entryName, formatOf, loadPublicBoard, matchup, runOrder, useLive } from "@/components/me/data";
 import { BracketView, PodiumView, SmokeView, battleTitle } from "@/components/me/boards";
 import { SectionTag } from "./bits";
 
@@ -14,11 +14,10 @@ export function LiveBoard({ copy, preview }: { copy: Copy; preview: ReactNode })
 
   const order = runOrder(board);
   const live = order.find((b) => b.status === "live");
-  const next = order.filter((b) => b.status === "pending" && (b.a_entry || b.b_entry)).slice(0, 2);
+  const next = order.filter((b) => b.status === "pending" && dancersOf(b).length > 0).slice(0, 2);
   const brackets = board.cats.filter((c) => !c.smoke && formatOf(c) !== "showcase" && (c.phase === "bracket" || c.phase === "finished"));
   const podiums = board.cats.filter((c) => formatOf(c) === "showcase" && c.phase === "finished" && (c.podium ?? []).length > 0);
   const smokes = board.cats.filter((c) => c.smoke && board.smoke.has(c.slug));
-  const vs = (a: number | null, b: number | null, solo: boolean) => (solo ? entryName(board, a) : `${entryName(board, a)} vs ${entryName(board, b)}`);
 
   return (
     <>
@@ -26,7 +25,11 @@ export function LiveBoard({ copy, preview }: { copy: Copy; preview: ReactNode })
         <div className="grid gap-px overflow-hidden rounded-2xl bg-ink text-paper md:grid-cols-[1.6fr_1fr]">
           <div className="bg-ink p-6">
             <p className="label flex items-center gap-2 text-stamp"><span className="inline-block h-2.5 w-2.5 animate-pulse rounded-full bg-stamp" />{copy.nowLabel}{live ? ` · ${battleTitle(board, live)}` : ""}</p>
-            {live ? (
+            {live && dancersOf(live).length === 3 ? (
+              <p className="display mt-4 break-words text-[clamp(1.8rem,5vw,3.4rem)] leading-tight">
+                {dancersOf(live).map((id, i) => <span key={id}>{i > 0 && <span className="text-kj"> vs </span>}{entryName(board, id)}</span>)}
+              </p>
+            ) : live ? (
               <div className="mt-4 grid grid-cols-[1fr_auto_1fr] items-center gap-3">
                 <p className="display break-words text-[clamp(2.2rem,7vw,4.5rem)]">{entryName(board, live.a_entry)}</p>
                 <p className="display text-2xl text-kj">{live.b_entry ? "vs" : ""}</p>
@@ -40,7 +43,7 @@ export function LiveBoard({ copy, preview }: { copy: Copy; preview: ReactNode })
             <p className="label text-paper/50">{copy.nextLabel}</p>
             {next.map((m, i) => (
               <p key={m.id} className={i === 0 ? "display mt-3 text-3xl" : "display mt-1 text-xl text-paper/50"}>
-                {vs(m.a_entry, m.b_entry, isSolo(m))}
+                {matchup(board, m)}
               </p>
             ))}
           </div>

@@ -5,7 +5,7 @@ import {
   applyTiebreaks, bracketSizeFor, cutTiebreak, firstRound, nextSlot, prelimPairs, propagate, rankPrelims, roundCount, roundLabel, separateCrews,
   fromPanel, rankShowcase, smokeApply, smokeBattle, smokeLeaders, smokeStart, type Pairing, type Smoke,
 } from "@/lib/tournament";
-import { entryName, formatOf, loadBoard, must, needsPanel, panelOf, runOrder, sb, tallyFor, useLive, FORMATS, PHASES, SHOWCASE_LABELS, type Battle, type Board, type Category, type Entry, type NoteRow, type Payment, type ScoreRow, type ShowcaseRow, type Vote } from "./data";
+import { dancersOf, entryName, errMsg, formatOf, matchup, loadBoard, must, needsPanel, panelOf, runOrder, sb, tallyFor, useLive, FORMATS, PHASES, SHOWCASE_LABELS, type Battle, type Board, type Category, type Entry, type NoteRow, type Payment, type ScoreRow, type ShowcaseRow, type Vote } from "./data";
 import { BracketView, SmokeView } from "./boards";
 import { Btn, Card, Notice, Pill, useAction } from "./ui";
 import { Categories } from "./Categories";
@@ -80,14 +80,14 @@ function peopleOf(d: CompData, id: number | null): string[] {
 
 /** Someone in this battle just danced (or is on stage right now) in another category: a warning to show before calling it. */
 export function clashWarning(d: CompData, b: Battle): string | null {
-  const mine = new Set([b.a_entry, b.b_entry].flatMap((id) => peopleOf(d, id)));
+  const mine = new Set(dancersOf(b).flatMap((id) => peopleOf(d, id)));
   if (!mine.size) return null;
   const others = d.board.battles.filter((x) => x.category !== b.category && x.id !== b.id);
   const live = others.find((x) => x.status === "live");
   const last = others.filter((x) => x.status === "done" && x.decided_at).sort((x, y) => (y.decided_at ?? "").localeCompare(x.decided_at ?? ""))[0];
   for (const [other, when] of [[live, "is on stage right now"], [last, "just battled"]] as const) {
     if (!other) continue;
-    const hit = [other.a_entry, other.b_entry].find((id) => peopleOf(d, id).some((p) => mine.has(p)));
+    const hit = dancersOf(other).find((id) => peopleOf(d, id).some((p) => mine.has(p)));
     if (hit) return `${entryName(d.board, hit)} ${when} in ${d.board.cats.find((c) => c.slug === other.category)?.name ?? other.category}. Give them a breather?`;
   }
   return null;
@@ -103,7 +103,7 @@ export const okToStage = (d: CompData, b: Battle) => {
 export function missingJudges(d: CompData, b: Battle): string[] {
   const seats = panelOf(d.board, b.category);
   const rows: { entry_id: number; judge_id: string }[] = b.kind === "showcase" ? d.showcase : d.scores;
-  const ids = [b.a_entry, b.b_entry].filter((x): x is number => !!x);
+  const ids = dancersOf(b);
   return d.judges.filter((j) => seats.includes(j.id) && !ids.every((id) => rows.some((r) => r.entry_id === id && r.judge_id === j.id))).map(judgeName);
 }
 
@@ -140,7 +140,7 @@ export function Comp({ isAdmin = false, initial = null }: { isAdmin?: boolean; i
       </div>
       {live && (
         <Notice kind="info">
-          On stage: <b>{data.board.cats.find((c) => c.slug === live.category)?.name}</b> — {entryName(data.board, live.a_entry)}{live.b_entry ? ` vs ${entryName(data.board, live.b_entry)}` : ""}{" "}
+          On stage: <b>{data.board.cats.find((c) => c.slug === live.category)?.name}</b> — {matchup(data.board, live)}{" "}
           <button className="underline" onClick={() => putOnStage(null).then(reload)}>Take off stage</button>
         </Notice>
       )}
@@ -218,7 +218,7 @@ function CategoryPanel({ d, cat, isAdmin, reload }: { d: CompData; cat: Category
           )}
           {cat.phase === "setup" && formatOf(cat) === "prelims_bracket" && (
             <>
-              <Btn disabled={busy} onClick={startPrelims} title="Pairs confirmed dancers into random heats of two. Needs a judge panel.">Draw prelim heats</Btn>
+              <Btn disabled={busy} onClick={startPrelims} title="Pairs confirmed dancers into random heats of two. With an odd number the last heat has three dancers (3-way). Needs a judge panel.">Draw prelim heats</Btn>
               <Btn kind="ghost" disabled={busy} onClick={() => confirm(`Skip prelims and draw a random bracket for ${cat.name}?`) && go(() => buildBracket(cat, shuffle(conf.map((e) => e.id)), d), "Bracket built with a random draw.")} title="No prelim scoring: everyone confirmed goes into a random bracket (capped at the max bracket size).">Skip prelims → random bracket</Btn>
             </>
           )}
@@ -289,11 +289,11 @@ function Prelims({ d, cat, reload }: { d: CompData; cat: Category; reload: () =>
         {note && <div className="mb-3">{note}</div>}
         <ul className="divide-y divide-ink/10">
           {heats.map((h) => {
-            const hid = [h.a_entry, h.b_entry].filter((x): x is number => !!x);
+            const hid = dancersOf(h);
             const got = Math.min(...hid.map((id) => scores.filter((s) => s.entry_id === id).length));
             return (
               <li key={h.id} className={`flex flex-wrap items-center justify-between gap-2 py-2 ${h.status === "live" ? "-mx-2 rounded bg-stamp/10 px-2" : ""}`}>
-                <span><span className="text-sm text-ink/55">Heat {h.slot}</span> <b>{hid.map((id) => entryName(d.board, id)).join(" vs ")}</b>{hid.length === 1 && <span className="text-ink/55"> (solo)</span>}{got < panel && <Missing d={d} b={h} />}</span>
+                <span><span className="text-sm text-ink/55">Heat {h.slot}</span> <b>{hid.map((id) => entryName(d.board, id)).join(" vs ")}</b>{hid.length === 1 && <span className="text-ink/55"> (solo)</span>}{hid.length === 3 && <span className="ml-1 rounded bg-kj px-1 text-xs font-bold">3-way</span>}{got < panel && <Missing d={d} b={h} />}</span>
                 <span className="flex flex-wrap items-center gap-2">
                   <Pill tone={got >= panel ? "ok" : "warn"}>{got}/{panel} scored</Pill>
                   {h.status === "live" ? <Pill tone="live">LIVE</Pill> : h.status === "done" ? <Pill>Done</Pill> : null}
@@ -596,8 +596,13 @@ export async function drawPrelims(d: CompData, cat: Category) {
   const pool = confirmed(d, cat).filter((e) => !e.invited).map((e) => e.id);
   if (pool.length < 2) throw new Error("Need at least 2 confirmed dancers for prelims.");
   await assertPanel(cat);
-  const rows = prelimPairs(pool).map((p, i) => ({ category: cat.slug, kind: "prelim", round: 1, slot: i + 1, a_entry: p.a, b_entry: p.b }));
-  await must(sb().from("kj_battles").insert(rows));
+  const rows = prelimPairs(pool).map((p, i) => ({ category: cat.slug, kind: "prelim", round: 1, slot: i + 1, a_entry: p.a, b_entry: p.b, ...(p.c ? { c_entry: p.c } : {}) }));
+  try {
+    await must(sb().from("kj_battles").insert(rows));
+  } catch (e) {
+    if (/c_entry/.test(errMsg(e))) throw new Error("This draw has a 3-way heat (odd number of dancers), but the database is missing the c_entry column. Run supabase/migrations/20261203120000_kalcerjam_three_way_heats.sql in the Supabase SQL editor, then draw again.");
+    throw e;
+  }
   await must(sb().from("kj_categories").update({ phase: "prelims" }).eq("slug", cat.slug));
   await log("prelims.start", { category: cat.slug, heats: rows.length });
 }
@@ -611,7 +616,7 @@ export function smokePool(d: CompData, cat: Category): number[] {
 /** Prelim ranking for a category plus where the cut falls. */
 export function prelimStanding(d: CompData, cat: Category) {
   const heats = d.board.battles.filter((b) => b.category === cat.slug && b.kind === "prelim");
-  const ids = [...new Set(heats.flatMap((h) => [h.a_entry, h.b_entry]).filter((x): x is number => !!x))];
+  const ids = [...new Set(heats.flatMap(dancersOf))];
   const seats = panelOf(d.board, cat.slug);
   const tiebreaks = d.board.battles.filter((b) => b.category === cat.slug && b.kind === "tiebreak").sort((x, y) => x.slot - y.slot);
   const results = tiebreaks.filter((b) => b.status === "done" && b.winner_entry && b.a_entry && b.b_entry)

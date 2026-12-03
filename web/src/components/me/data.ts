@@ -36,6 +36,8 @@ export type PublicEntry = { id: number; category: string; seed: number | null; s
 export type Battle = {
   id: number; category: string; kind: BattleKind; round: number; slot: number; a_entry: number | null; b_entry: number | null;
   winner_entry: number | null; status: "pending" | "live" | "done"; walkover: boolean; vote_round: number; decided_at: string | null;
+  /** Third dancer of a 3-way prelim heat (odd number of dancers). Missing before the three-way-heats migration. */
+  c_entry?: number | null;
 };
 /** prelim = scored heat, bracket = voted battle, smoke = team-called exchange, showcase = scored
  *  performance, tiebreak = voted battle that settles a prelim tie on the cut line. */
@@ -141,6 +143,15 @@ export const PHASES: Record<Phase, string> = { setup: "Registration", prelims: "
 
 /** A stage slot with one dancer or crew: a prelim heat for a solo, or a showcase performance. */
 export const isSolo = (b: Battle) => !b.b_entry && (b.kind === "prelim" || b.kind === "showcase");
+
+/** Everyone in a battle, in order: two dancers, three in a 3-way prelim heat, one in a solo / showcase slot. */
+export const dancersOf = (b: Battle): number[] => [b.a_entry, b.b_entry, b.c_entry ?? null].filter((x): x is number => x != null);
+
+/** A 3-way prelim heat (odd number of dancers in the category). */
+export const isThreeWay = (b: Battle) => b.kind === "prelim" && dancersOf(b).length === 3;
+
+/** "Kilat vs Ratu" / "Kilat vs Ratu vs Ucup" / "Kilat" for a solo slot. */
+export const matchup = (board: Board | null, b: Battle) => dancersOf(b).map((id) => entryName(board, id)).join(" vs ");
 
 /** The five showcase criteria with the form's sub-criteria as a reminder for the judges. */
 export const SHOWCASE_LABELS: Record<ShowcaseCriterion, { name: string; hint: string }> = {

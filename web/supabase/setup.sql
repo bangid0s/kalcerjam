@@ -1,6 +1,6 @@
 -- Kalcer Jam: full database setup for a NEW Supabase project.
 -- Paste the whole file into Supabase dashboard -> SQL Editor -> Run. Run it once only.
--- It is the eleven files in migrations/ in order, then the first super admin.
+-- It is the twelve files in migrations/ in order, then the first super admin.
 -- Generated from migrations/; edit those, not this file.
 
 -- ===== migrations/20261113000000_kalcerjam_cms.sql =====
@@ -1234,6 +1234,14 @@ end;
 $$;
 revoke all on function public.kj_crew_last_seen() from public;
 grant execute on function public.kj_crew_last_seen() to authenticated;
+
+-- ===== migrations/20261203120000_kalcerjam_three_way_heats.sql =====
+-- Three-way prelim heats: when a category has an odd number of dancers, the last heat takes three
+-- dancers instead of leaving one to dance alone. The judges score all three in the same heat.
+-- Safe to run more than once.
+alter table public.kj_battles add column if not exists c_entry bigint references public.kj_entries (id) on delete set null;
+
+comment on column public.kj_battles.c_entry is 'Third dancer of a 3-way prelim heat (odd number of dancers). Null everywhere else.';
 
 -- ===== First super admin =====
 -- Also create this login in Authentication -> Users -> Add user (tick Auto confirm).
