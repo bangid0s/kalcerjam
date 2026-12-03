@@ -3,7 +3,7 @@
 import { useState } from "react";
 import { roundLabel } from "@/lib/tournament";
 import { fromPanel } from "@/lib/tournament";
-import { entryName, formatOf, must, panelOf, sb, tallyFor, useLive, FORMATS, type Battle, type Category } from "./data";
+import { dancersOf, entryName, formatOf, matchup, must, panelOf, sb, tallyFor, useLive, FORMATS, type Battle, type Category } from "./data";
 import { battleTitle } from "./boards";
 import {
   buildBracket, clashWarning, confirmed, decide, missingJudges, okToStage, startTiebreak, COMP_TABLES, lockShowcase, showcaseStanding, startShowcase, shuffle, drawPrelims, extraRound, loadComp, lockPrelims, prelimStanding, putOnStage, readyQueue, smokePool, startSmoke, type CompData,
@@ -79,7 +79,7 @@ function OnStage({ d, live, busy, autoNext, setAutoNext, onDecide, onExtra, onNe
         {nextUp ? (
           <button disabled={busy} onClick={() => onCall(nextUp)} className="mt-4 w-full rounded-2xl bg-kj p-4 text-left text-ink disabled:opacity-50">
             <span className="label">Call next · {battleTitle(d.board, nextUp)}</span>
-            <span className="display mt-1 block text-3xl">{name(nextUp.a_entry)}{nextUp.b_entry ? ` vs ${name(nextUp.b_entry)}` : nextUp.kind === "showcase" ? "" : " (solo)"}</span>
+            <span className="display mt-1 block text-3xl">{matchup(d.board, nextUp)}{nextUp.b_entry || nextUp.kind === "showcase" ? "" : " (solo)"}</span>
           </button>
         ) : <p className="mt-3 text-paper/60">No battles ready. Start a category below.</p>}
       </section>
@@ -88,7 +88,7 @@ function OnStage({ d, live, busy, autoNext, setAutoNext, onDecide, onExtra, onNe
 
   const cat = d.board.cats.find((c) => c.slug === live.category);
   const title = battleTitle(d.board, live);
-  const ids = [live.a_entry, live.b_entry].filter((x): x is number => !!x);
+  const ids = dancersOf(live);
   const seats = panelOf(d.board, live.category);
   const panel = Math.max(seats.length, 1);
   const scores = live.kind === "showcase" ? fromPanel(d.showcase, seats) : fromPanel(d.scores, seats);

@@ -3,8 +3,8 @@
 import { useEffect, useState } from "react";
 import type { Lang } from "@/lib/i18n";
 import { SHOWCASE_CRITERIA, SHOWCASE_MAX, rankPrelims, roundLabel, showcaseDeduction, showcaseFinal, showcaseTotal, type ShowcaseCriterion } from "@/lib/tournament";
-import { BOARD_TABLES, KIND_ORDER, SHOWCASE_DEDUCTIONS, SHOWCASE_LABELS, entryName, loadBoard, must, needsPanel, panelOf, sb, useLive, type Battle, type Board, type Category, type NoteRow, type PublicEntry, type ScoreRow, type ShowcaseRow, type Vote } from "./data";
-import { BracketView, PodiumView, SmokeView } from "./boards";
+import { BOARD_TABLES, KIND_ORDER, SHOWCASE_DEDUCTIONS, SHOWCASE_LABELS, dancersOf, entryName, isThreeWay, matchup, loadBoard, must, needsPanel, panelOf, sb, useLive, type Battle, type Board, type Category, type NoteRow, type PublicEntry, type ScoreRow, type ShowcaseRow, type Vote } from "./data";
+import { AllBrackets, DancerList } from "./lists";
 import { Card, Notice, Pill } from "./ui";
 import { useOutbox, type OutTable } from "./outbox";
 import { DEDUCTION_ID, PHASE_LABEL, RULES, SHOWCASE_HINT_ID, jt } from "./judge-i18n";
@@ -112,8 +112,8 @@ export function Judge({ uid, preview, onBecomeJudge, lang = "en" }: { uid: strin
       {error && <p className="mb-3 text-center text-xs text-ink/50">⚠ {error}</p>}
 
       {tab === "judge" && <JudgeNow key={practice ? "practice" : "real"} ctx={ctx} home={home} onPractice={practice ? undefined : () => togglePractice(true)} />}
-      {tab === "participants" && <Participants board={data.board} t={t} lang={lang} />}
-      {tab === "brackets" && <Brackets board={data.board} t={t} />}
+      {tab === "participants" && <DancerList board={data.board} lang={lang} />}
+      {tab === "brackets" && <AllBrackets board={data.board} lang={lang} />}
       {tab === "rules" && <Rules t={t} lang={lang} />}
 
       <nav className="fixed inset-x-0 bottom-0 z-40 border-t border-paper/10 bg-ink pb-[env(safe-area-inset-bottom)] text-paper" aria-label="Judge">
@@ -188,13 +188,13 @@ function doneByMe(data: JudgeData, b: Battle) {
   if (b.kind === "showcase") return data.sheets.some((s) => s.entry_id === b.a_entry);
   if (b.kind === "prelim") {
     const mine = new Set(data.scores.map((s) => s.entry_id));
-    return [b.a_entry, b.b_entry].every((id) => !id || mine.has(id));
+    return dancersOf(b).every((id) => mine.has(id));
   }
   return b.status === "done" || data.votes.some((v) => v.battle_id === b.id && v.vote_round === b.vote_round);
 }
 
 const itemLabel = (t: T, cat: Category | undefined, b: Battle, n?: number) =>
-  b.kind === "prelim" ? (n ? t("heatOf", { n: b.slot, of: n }) : t("heat", { n: b.slot }))
+  b.kind === "prelim" ? (n ? t("heatOf", { n: b.slot, of: n }) : t("heat", { n: b.slot })) + (isThreeWay(b) ? ` · ${t("threeWay")}` : "")
   : b.kind === "showcase" ? (n ? t("crewNoOf", { n: b.slot, of: n }) : t("crewNo", { n: b.slot }))
   : b.kind === "smoke" ? t("exchange", { n: b.slot })
   : b.kind === "tiebreak" ? t("tiebreak")
@@ -262,7 +262,7 @@ function JudgeNow({ ctx, home, onPractice }: { ctx: Ctx; home: number; onPractic
             <span className="h-3 w-3 shrink-0 animate-pulse rounded-full bg-white" />
             <span className="min-w-0 flex-1">
               <span className="block text-xs font-bold uppercase tracking-wide">{t("onStageNow")} · {liveCat?.name} · {itemLabel(t, liveCat, live)}</span>
-              <span className="display block truncate text-3xl">{entryName(board, live.a_entry)}{live.b_entry ? ` vs ${entryName(board, live.b_entry)}` : ""}</span>
+              <span className="display block truncate text-3xl">{matchup(board, live)}</span>
             </span>
             <span className="shrink-0 rounded-full bg-white px-3 py-2 text-sm font-black text-stamp">{t("judgeBtn")}</span>
           </button>
@@ -394,7 +394,7 @@ function JudgeNow({ ctx, home, onPractice }: { ctx: Ctx; home: number; onPractic
                       className={`flex min-h-16 w-full items-center gap-3 rounded-2xl px-4 py-3 text-left active:bg-kj ${b.status === "live" ? "bg-white ring-2 ring-stamp" : mine && isSheet(b) ? "bg-white/60" : "bg-white"}`}>
                       <span className="min-w-0 flex-1">
                         <span className="block text-xs text-ink/55">{itemLabel(t, cat, b)}</span>
-                        <b className="block truncate">{entryName(board, b.a_entry)}{b.b_entry ? ` vs ${entryName(board, b.b_entry)}` : b.kind === "showcase" ? "" : t("solo")}</b>
+                        <b className="block truncate">{matchup(board, b)}{b.b_entry || b.kind === "showcase" ? "" : t("solo")}</b>
                         {winner && <span className="block text-xs text-ink/60">{t("winner", { name: winner })}</span>}
                       </span>
                       {status}
@@ -429,7 +429,7 @@ function BattleWaiting({ battle, data, t }: { battle: Battle; data: JudgeData; t
 }
 
 function MyOrder({ data, slug, name, t }: { data: JudgeData; slug: string; name: string; t: T }) {
-  const ids = [...new Set(data.board.battles.filter((b) => b.kind === "prelim" && b.category === slug).flatMap((h) => [h.a_entry, h.b_entry]).filter((x): x is number => !!x))];
+  const ids = [...new Set(data.board.battles.filter((b) => b.kind === "prelim" && b.category === slug).flatMap(dancersOf))];
   const mine = data.scores.filter((s) => ids.includes(s.entry_id));
   if (!mine.length) return null;
   const ranked = rankPrelims([...new Set(mine.map((s) => s.entry_id))], mine);
@@ -494,11 +494,12 @@ function NoteBox({ ctx, entry }: { ctx: Ctx; entry: number }) {
   );
 }
 
-/** Prelim heat: pick a dancer, tap Mind, Body and Soul on big pads, save. Switches to the other dancer after saving. */
+/** Prelim heat: pick a dancer, tap Mind, Body and Soul on big pads, save. Switches to the next unscored dancer after saving.
+ *  A 3-way heat (odd number of dancers) has three tabs. */
 function PrelimScorer({ heat, ctx, isLive = false }: { heat: Battle; ctx: Ctx; isLive?: boolean }) {
   const { data, uid, t } = ctx;
   const { board } = data;
-  const ids = [heat.a_entry, heat.b_entry].filter((x): x is number => !!x);
+  const ids = dancersOf(heat);
   const savedFor = (id: number) => data.scores.find((s) => s.entry_id === id);
   const firstOpen = ids.find((id) => !savedFor(id)) ?? ids[0];
   const [who, setWho] = useState(firstOpen);
@@ -510,7 +511,7 @@ function PrelimScorer({ heat, ctx, isLive = false }: { heat: Battle; ctx: Ctx; i
   const locked = cat?.phase !== "prelims";
   const complete = v.mind > 0 && v.body > 0 && v.soul > 0;
   const changed = !saved || saved.mind !== v.mind || saved.body !== v.body || saved.soul !== v.soul;
-  const inCat = new Set(board.battles.filter((b) => b.category === heat.category && b.kind === "prelim").flatMap((b) => [b.a_entry, b.b_entry]));
+  const inCat = new Set(board.battles.filter((b) => b.category === heat.category && b.kind === "prelim").flatMap(dancersOf));
   const totals = data.scores.filter((s) => inCat.has(s.entry_id)).map((s) => s.mind + s.body + s.soul);
 
   const set = (k: "mind" | "body" | "soul", n: number) => { buzz(); setVals({ ...vals, [who]: { ...v, [k]: n } }); };
@@ -527,13 +528,13 @@ function PrelimScorer({ heat, ctx, isLive = false }: { heat: Battle; ctx: Ctx; i
       <Consistency ctx={ctx} cat={cat?.name ?? ""} totals={totals} />
 
       {ids.length > 1 && (
-        <div className="grid grid-cols-2 gap-2" role="tablist">
+        <div className={`grid gap-2 ${ids.length === 3 ? "grid-cols-3" : "grid-cols-2"}`} role="tablist">
           {ids.map((id) => {
             const s = savedFor(id);
             return (
               <button key={id} role="tab" aria-selected={who === id} onClick={() => { buzz(); setWho(id); }}
                 className={`min-h-16 rounded-2xl px-3 py-2 text-left ${who === id ? "bg-ink text-paper" : "bg-white"}`}>
-                <span className="display block truncate text-2xl">{entryName(board, id)}</span>
+                <span className={`display block truncate ${ids.length === 3 ? "text-xl" : "text-2xl"}`}>{entryName(board, id)}</span>
                 <span className={`text-xs font-bold ${s ? (who === id ? "text-kj" : "text-ink") : "opacity-60"}`}>{s ? t("savedN", { n: s.mind + s.body + s.soul }) : t("notScored")}</span>
               </button>
             );
@@ -695,53 +696,6 @@ function VotePad({ battle, ctx }: { battle: Battle; ctx: Ctx }) {
   );
 }
 
-function Participants({ board, t, lang }: { board: Board; t: T; lang: Lang }) {
-  const [q, setQ] = useState("");
-  const needle = q.trim().toLowerCase();
-  return (
-    <div className="space-y-4">
-      <input value={q} onChange={(e) => setQ(e.target.value)} placeholder={t("searchDancers")} className="w-full max-w-md rounded-md border-2 border-ink bg-white px-3 py-2.5" />
-      <div className="grid gap-4 md:grid-cols-2">
-        {board.cats.map((c) => {
-          const list = [...board.entries.values()]
-            .filter((e) => e.category === c.slug && e.status === "active")
-            .filter((e) => !needle || [e.label, e.crew, e.city, e.code ?? ""].join(" ").toLowerCase().includes(needle))
-            .sort((a, b) => (a.seed ?? 999) - (b.seed ?? 999) || a.label.localeCompare(b.label));
-          return (
-            <Card key={c.slug} title={c.name} aside={<span className="flex gap-1"><Pill tone="ink">{PHASE_LABEL[c.phase][lang]}</Pill><Pill>{list.length}</Pill></span>}>
-              {list.length ? (
-                <ol className="text-sm">
-                  {list.map((e) => (
-                    <li key={e.id} className="flex justify-between gap-2 border-t border-ink/10 py-1.5">
-                      <span><b>{e.label}</b>{e.invited && <span className="ml-1 text-xs text-ink/50">{t("invited")}</span>}<br /><span className="text-ink/55">{[e.code, e.crew, e.city].filter(Boolean).join(" · ")}</span></span>
-                      {e.seed ? <span className="font-bold">#{e.seed}</span> : null}
-                    </li>
-                  ))}
-                </ol>
-              ) : <p className="text-sm text-ink/50">{t("noDancers")}</p>}
-            </Card>
-          );
-        })}
-      </div>
-      <p className="text-sm text-ink/55">{t("liveUpdates")}</p>
-    </div>
-  );
-}
-
-function Brackets({ board, t }: { board: Board; t: T }) {
-  const smoke = board.cats.filter((c) => c.smoke && board.smoke.has(c.slug));
-  const brackets = board.cats.filter((c) => !c.smoke && c.format !== "showcase" && (c.phase === "bracket" || c.phase === "finished"));
-  const podiums = board.cats.filter((c) => c.format === "showcase" && c.phase === "finished");
-  if (!smoke.length && !brackets.length && !podiums.length) return <Card title={t("noBrackets")}><p className="text-ink/60">{t("bracketsAppear")}</p></Card>;
-  return (
-    <div className="space-y-6">
-      {smoke.map((c) => <SmokeView key={c.slug} board={board} cat={c} />)}
-      {podiums.map((c) => <PodiumView key={c.slug} board={board} cat={c} />)}
-      {brackets.map((c) => <BracketView key={c.slug} board={board} cat={c} />)}
-    </div>
-  );
-}
-
 function Rules({ t, lang }: { t: T; lang: Lang }) {
   return (
     <Card title={t("howJudging")}>
@@ -759,7 +713,7 @@ function Rules({ t, lang }: { t: T; lang: Lang }) {
 
 // ---------------- Practice ----------------
 
-/** A made-up event to try the judge screen on: two prelim heats, a live battle and a showcase crew. */
+/** A made-up event to try the judge screen on: two prelim heats (the second a 3-way), a live battle and a showcase crew. */
 function practiceData(uid: string, lang: Lang): JudgeData {
   const id = lang === "id";
   const base = { rule: "open", team: false, smoke: false, registration_open: false, smoke_qualifiers: 0, smoke_target: 7, age_ref_date: "2027-07-26", results_published: false } as const;
@@ -769,17 +723,17 @@ function practiceData(uid: string, lang: Lang): JudgeData {
     { ...base, slug: "practice-showcase", name: id ? "Latihan · Showcase" : "Practice · Showcase", sort: 3, format: "showcase", phase: "showcase", bracket_size: 4 },
   ];
   const people: [number, string, string, string][] = [
-    [1, "practice-prelims", "Bboy Kilat", "Semarang"], [2, "practice-prelims", "Bgirl Ratu", "Solo"], [3, "practice-prelims", "Bboy Ucup", "Jogja"], [4, "practice-prelims", "Bgirl Sari", "Jakarta"],
+    [1, "practice-prelims", "Bboy Kilat", "Semarang"], [2, "practice-prelims", "Bgirl Ratu", "Solo"], [3, "practice-prelims", "Bboy Ucup", "Jogja"], [4, "practice-prelims", "Bgirl Sari", "Jakarta"], [8, "practice-prelims", "Bboy Dimas", "Medan"],
     [5, "practice-battle", "Bboy Jaka", "Bandung"], [6, "practice-battle", "Bboy Bimo", "Malang"], [7, "practice-showcase", "Gendhis Crew", "Surabaya"],
   ];
   const entries = new Map<number, PublicEntry>(people.map(([n, category, label, city]) => [n, { id: n, category, seed: null, status: "active", invited: false, label, code: `KJ-90${n}0`, crew: "", city, country: "ID" }]));
-  const battle = (n: number, category: string, kind: Battle["kind"], slot: number, a: number, b: number | null, status: Battle["status"] = "pending"): Battle =>
-    ({ id: -n, category, kind, round: 1, slot, a_entry: a, b_entry: b, winner_entry: null, status, walkover: false, vote_round: 1, decided_at: null });
+  const battle = (n: number, category: string, kind: Battle["kind"], slot: number, a: number, b: number | null, status: Battle["status"] = "pending", c: number | null = null): Battle =>
+    ({ id: -n, category, kind, round: 1, slot, a_entry: a, b_entry: b, c_entry: c, winner_entry: null, status, walkover: false, vote_round: 1, decided_at: null });
   return {
     board: {
       cats,
       battles: [
-        battle(1, "practice-prelims", "prelim", 1, 1, 2), battle(2, "practice-prelims", "prelim", 2, 3, 4),
+        battle(1, "practice-prelims", "prelim", 1, 1, 2), battle(2, "practice-prelims", "prelim", 2, 3, 4, "pending", 8),
         battle(3, "practice-battle", "bracket", 0, 5, 6, "live"),
         battle(4, "practice-showcase", "showcase", 1, 7, null),
       ],

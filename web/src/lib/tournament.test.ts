@@ -20,12 +20,21 @@ test("bracket size and round labels", () => {
   assert.deepEqual([1, 2, 3, 4].map((r) => roundLabel(16, r)), ["Top 16", "Top 8", "Semi", "Final"]);
 });
 
-test("prelim pairs cover everyone once, odd count gets a solo heat", () => {
+test("prelim pairs cover everyone once, odd count ends in a 3-way heat", () => {
   const ids = [1, 2, 3, 4, 5, 6, 7];
   const pairs = prelimPairs(ids, () => 0.42);
-  assert.equal(pairs.length, 4);
-  assert.deepEqual(pairs.flatMap((p) => [p.a, p.b]).filter((x) => x !== null).sort(), ids);
-  assert.equal(pairs.filter((p) => p.b === null).length, 1);
+  assert.equal(pairs.length, 3);
+  assert.deepEqual(pairs.flatMap((p) => [p.a, p.b, p.c]).filter((x) => x !== null).sort(), ids);
+  assert.equal(pairs.filter((p) => p.b === null).length, 0);
+  assert.deepEqual(pairs.map((p) => p.c !== null), [false, false, true]);
+});
+
+test("prelim pairs: even count has only heats of two, 3 dancers is one 3-way heat, 1 is solo", () => {
+  assert.ok(prelimPairs([1, 2, 3, 4, 5, 6]).every((p) => p.b !== null && p.c === null));
+  const three = prelimPairs([1, 2, 3]);
+  assert.equal(three.length, 1);
+  assert.deepEqual([three[0].a, three[0].b, three[0].c].sort(), [1, 2, 3]);
+  assert.deepEqual(prelimPairs([9]), [{ a: 9, b: null, c: null }]);
 });
 
 test("prelim ranking: totals, tie-break on soul, flags real ties", () => {

@@ -6,15 +6,20 @@ export type Id = number;
 
 // ---------- Prelims ----------
 
-/** Random heats of two. With an odd count the last dancer gets a solo heat (b = null). */
-export function prelimPairs(entries: Id[], rand: () => number = Math.random): { a: Id; b: Id | null }[] {
+/** Random heats of two. With an odd count the last heat takes three dancers (a 3-way heat the
+ *  judges score together), so nobody dances alone. A single dancer gets a solo heat (b = null). */
+export function prelimPairs(entries: Id[], rand: () => number = Math.random): { a: Id; b: Id | null; c: Id | null }[] {
   const pool = [...entries];
   for (let i = pool.length - 1; i > 0; i--) {
     const j = Math.floor(rand() * (i + 1));
     [pool[i], pool[j]] = [pool[j], pool[i]];
   }
-  const out: { a: Id; b: Id | null }[] = [];
-  for (let i = 0; i < pool.length; i += 2) out.push({ a: pool[i], b: pool[i + 1] ?? null });
+  const out: { a: Id; b: Id | null; c: Id | null }[] = [];
+  for (let i = 0; i < pool.length; i += 2) out.push({ a: pool[i], b: pool[i + 1] ?? null, c: null });
+  if (out.length > 1 && out[out.length - 1].b === null) {
+    const odd = out.pop()!;
+    out[out.length - 1].c = odd.a;
+  }
   return out;
 }
 

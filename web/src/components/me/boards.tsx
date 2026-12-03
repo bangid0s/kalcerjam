@@ -1,7 +1,7 @@
 "use client";
 
 import { roundCount, roundLabel } from "@/lib/tournament";
-import { entryName, type Battle, type Board, type Category } from "./data";
+import { dancersOf, entryName, isThreeWay, type Battle, type Board, type Category } from "./data";
 
 const PLACES = ["1st", "2nd", "3rd"];
 
@@ -72,7 +72,7 @@ export function SmokeView({ board, cat }: { board: Board; cat: Category }) {
   if (!s) return null;
   const order = [s.on_floor, ...s.queue].filter((x): x is number => x != null);
   const live = board.battles.find((b) => b.category === cat.slug && b.kind === "smoke" && b.status === "live");
-  const onFloor = new Set(live ? [live.a_entry, live.b_entry] : []);
+  const onFloor = new Set(live ? dancersOf(live) : []);
   return (
     <div className="paper p-4 md:p-6">
       <div className="mb-4 flex items-end justify-between gap-3">
@@ -106,6 +106,6 @@ export function SmokeView({ board, cat }: { board: Board; cat: Category }) {
 
 export function battleTitle(board: Board, b: Battle) {
   const cat = board.cats.find((c) => c.slug === b.category);
-  const what = b.kind === "prelim" ? `Prelims · heat ${b.slot}` : b.kind === "showcase" ? `Showcase · No. ${b.slot}` : b.kind === "smoke" ? `7 to Smoke · exchange ${b.slot}` : b.kind === "tiebreak" ? "Prelims · tie-break" : roundLabel(cat?.bracket_size ?? 16, b.round);
+  const what = b.kind === "prelim" ? `Prelims · heat ${b.slot}${isThreeWay(b) ? " · 3-way" : ""}` : b.kind === "showcase" ? `Showcase · No. ${b.slot}` : b.kind === "smoke" ? `7 to Smoke · exchange ${b.slot}` : b.kind === "tiebreak" ? "Prelims · tie-break" : roundLabel(cat?.bracket_size ?? 16, b.round);
   return `${cat?.name ?? b.category} · ${what}`;
 }

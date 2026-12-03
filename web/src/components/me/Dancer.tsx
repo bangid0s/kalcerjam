@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useState, type ReactNode } from "react";
 import { tx, type Lang } from "@/lib/i18n";
 import { ageOn, ineligible, roundLabel } from "@/lib/tournament";
-import { errMsg, formatOf, isSolo, loadBoard, must, runOrder, sb, useLive, BOARD_TABLES, entryName, type Category, type Entry, type Payment, type Profile, type ScoreRow } from "./data";
+import { dancersOf, errMsg, formatOf, isThreeWay, matchup, isSolo, loadBoard, must, runOrder, sb, useLive, BOARD_TABLES, entryName, type Category, type Entry, type Payment, type Profile, type ScoreRow } from "./data";
 import { fill, tr, type Key } from "./i18n";
 import { clearJoin, joinLink, pendingJoin, useJoinPreview, waLink } from "./join";
 import type { Site } from "./MeApp";
@@ -420,7 +420,7 @@ function MyBattles({ entryIds, lang }: { entryIds: number[]; lang: Lang }) {
   const { data: board } = useLive(loadBoard, BOARD_TABLES);
   if (!board) return null;
   const set = new Set(entryIds);
-  const mineB = board.battles.filter((b) => (b.a_entry && set.has(b.a_entry)) || (b.b_entry && set.has(b.b_entry)));
+  const mineB = board.battles.filter((b) => dancersOf(b).some((id) => set.has(id)));
   const live = mineB.find((b) => b.status === "live");
   if (!mineB.length) return null;
   // How many battles are still to go before my next one, in my category's running order.
@@ -429,19 +429,19 @@ function MyBattles({ entryIds, lang }: { entryIds: number[]; lang: Lang }) {
   const catName = (slug: string) => board.cats.find((c) => c.slug === slug)?.name ?? slug;
   const label = (b: (typeof mineB)[number]) => {
     const c = board.cats.find((x) => x.slug === b.category);
-    return b.kind === "prelim" ? `Prelim heat ${b.slot}` : b.kind === "showcase" ? `Showcase · No. ${b.slot}` : b.kind === "smoke" ? `7 to Smoke · exchange ${b.slot}` : b.kind === "tiebreak" ? (lang === "id" ? "Tie-break prelim" : "Prelim tie-break") : roundLabel(c?.bracket_size ?? 16, b.round);
+    return b.kind === "prelim" ? `Prelim heat ${b.slot}${isThreeWay(b) ? " · 3-way" : ""}` : b.kind === "showcase" ? `Showcase · No. ${b.slot}` : b.kind === "smoke" ? `7 to Smoke · exchange ${b.slot}` : b.kind === "tiebreak" ? (lang === "id" ? "Tie-break prelim" : "Prelim tie-break") : roundLabel(c?.bracket_size ?? 16, b.round);
   };
   return (
     <Card title={t("battles")} className={live ? "ring-4 ring-stamp" : ""}>
       {before >= 0 && <p className={`mb-3 rounded-md px-4 py-3 font-bold ${before === 0 ? "bg-gold" : "bg-ink/10"}`}>{before === 0 ? t("youreNext") : fill(t("battlesBefore"), { n: before })} · {catName(nextMine!.category)}</p>}
-      {live && <p className="mb-3 rounded-md bg-stamp px-4 py-3 font-bold text-white">🔴 {t("onStageNow")} {entryName(board, live.a_entry)}{isSolo(live) ? "" : ` vs ${entryName(board, live.b_entry)}`}</p>}
+      {live && <p className="mb-3 rounded-md bg-stamp px-4 py-3 font-bold text-white">🔴 {t("onStageNow")} {matchup(board, live)}</p>}
       <ul className="divide-y divide-ink/10">
         {mineB.map((b) => {
-          const me = b.a_entry && set.has(b.a_entry) ? b.a_entry : b.b_entry;
+          const me = dancersOf(b).find((id) => set.has(id));
           const result = !isSolo(b) && b.winner_entry ? (b.winner_entry === me ? <Pill tone="ok">{t("won")}</Pill> : <Pill>{t("lost")}</Pill>) : b.status === "live" ? <Pill tone="live">LIVE</Pill> : b.status === "pending" ? <Pill tone="warn">{t("upNext")}</Pill> : null;
           return (
             <li key={b.id} className="flex flex-wrap items-center justify-between gap-2 py-2.5">
-              <span><span className="text-sm text-ink/55">{catName(b.category)} · {label(b)}</span><br /><b>{entryName(board, b.a_entry)}</b>{!isSolo(b) ? <> vs <b>{entryName(board, b.b_entry)}</b></> : null}</span>
+              <span><span className="text-sm text-ink/55">{catName(b.category)} · {label(b)}</span><br />{dancersOf(b).map((id, i) => <span key={id}>{i > 0 && " vs "}<b>{entryName(board, id)}</b></span>)}</span>
               {result}
             </li>
           );
