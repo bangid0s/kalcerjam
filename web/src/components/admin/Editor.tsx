@@ -37,6 +37,8 @@ const FIELD_HELP: Record<string, string> = {
   showOnHome: "Show this tier's logos in the home page “Backed by” strip",
   statusButtonUrl: "Leave empty to keep the button disabled. /dashboard is where dancers sign up.",
   paymentInfo: "Shown to dancers on their dashboard next to the fee: bank, QRIS or PayPal details",
+  qrisImage: "Your QRIS code as an image. Shown on the payment step so dancers can scan it straight away. Leave empty to hide.",
+  paymentCheckNote: "Tells dancers how long checking a payment takes, under the Send button.",
   url: "Optional",
   video: "YouTube link (watch, youtu.be, shorts or embed). Plays muted on loop behind the hero. Empty = image only.",
   overlay: "How much Kalcer green covers the hero media. Higher is easier to read.",

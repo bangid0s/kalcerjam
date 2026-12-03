@@ -3,8 +3,9 @@
 import { useCallback, useEffect, useState, type ReactNode } from "react";
 import { tx, type Lang } from "@/lib/i18n";
 import { ageOn, ineligible, roundLabel } from "@/lib/tournament";
-import { errMsg, formatOf, isSolo, loadBoard, must, sb, useLive, BOARD_TABLES, entryName, type Category, type Entry, type Payment, type Profile, type ScoreRow } from "./data";
-import { tr, type Key } from "./i18n";
+import { errMsg, formatOf, isSolo, loadBoard, must, runOrder, sb, useLive, BOARD_TABLES, entryName, type Category, type Entry, type Payment, type Profile, type ScoreRow } from "./data";
+import { fill, tr, type Key } from "./i18n";
+import { clearJoin, joinLink, pendingJoin, useJoinPreview, waLink } from "./join";
 import type { Site } from "./MeApp";
 import { Btn, Card, Notice, Pill, Qr, useAction } from "./ui";
 
@@ -64,6 +65,7 @@ export function Dancer({ profile, reloadProfile, site, lang, onSpectator }: { pr
         ))}
       </ol>
 
+      <JoinCard profileDone={profileDone} lang={lang} goProfile={() => go("profile")} onJoined={async () => { await load(); go(pay && pay !== "rejected" ? "home" : "payment"); }} />
       {invites.length > 0 && <div className="mb-4"><Invites invites={invites} mine={mine} reload={load} lang={lang} /></div>}
 
       {cur === "profile" && <ProfileStep profile={profile} lang={lang} onDone={async () => { await reloadProfile(); go(myEntries.length ? (pay ? "home" : "payment") : "categories"); }} />}
@@ -137,7 +139,8 @@ function ProfileStep({ profile, lang, onDone }: { profile: Profile; lang: Lang; 
   const { busy, run, note } = useAction();
   const set = (k: keyof Profile) => (e: React.ChangeEvent<HTMLInputElement>) => setF({ ...f, [k]: e.target.value });
   const kid = !!f.birth_date && ageOn(f.birth_date, EVENT_DAY) < 12;
-  const ready = !!(f.stage_name.trim() && f.name.trim() && f.birth_date && f.gender && f.city.trim() && (!kid || f.guardian_name.trim()));
+  const phoneOk = (f.phone ?? "").replace(/\D/g, "").length >= 8;
+  const ready = !!(f.stage_name.trim() && f.name.trim() && f.birth_date && f.gender && f.city.trim() && phoneOk && (!kid || f.guardian_name.trim()));
   const save = () => run(async () => {
     const { name, stage_name, crew, city, country, birth_date, gender, phone, instagram, guardian_name } = f;
     await must(sb().from("kj_profiles").update({
@@ -169,6 +172,10 @@ function ProfileStep({ profile, lang, onDone }: { profile: Profile; lang: Lang; 
           </div>
         </div>
         {field("city", t("city"), { maxLength: 80, autoComplete: "address-level2" })}
+        <div>
+          {field("phone", t("phone"), { maxLength: 30, inputMode: "tel", autoComplete: "tel", placeholder: "08…" })}
+          <p className={`mt-1 text-sm ${f.phone && !phoneOk ? "text-stamp" : "text-ink/55"}`}>{f.phone && !phoneOk ? t("phoneBad") : t("phoneHint")}</p>
+        </div>
         {kid && (
           <div>
             {field("guardian_name", t("guardian"), { maxLength: 120 })}
@@ -180,8 +187,7 @@ function ProfileStep({ profile, lang, onDone }: { profile: Profile; lang: Lang; 
           <div className="mt-3 space-y-4">
             {field("crew", t("crew"), { maxLength: 80 })}
             {field("instagram", t("instagram"), { maxLength: 60, placeholder: "@", autoCapitalize: "none" })}
-            {field("phone", t("phone"), { maxLength: 30, inputMode: "tel", autoComplete: "tel" })}
-            {field("country", t("country"), { maxLength: 2, autoCapitalize: "characters" })}
+            <CountryField value={f.country} onChange={(country) => setF({ ...f, country })} lang={lang} />
           </div>
         </details>
         {note}
@@ -219,6 +225,8 @@ function CategoriesStep({ profile, mine, site, reload, lang, onBack, onNext, can
   const invite = (e: Entry) => run(async () => {
     const partner = await findPartner(codes[e.category] ?? "");
     await must(sb().from("kj_entries").update({ partner_id: partner }).eq("id", e.id));
+    // Best effort: email the partner about the invite (only if email sending is set up).
+    sb().functions.invoke("kj-notify", { body: { kind: "invite", entry_id: e.id } }).catch(() => {});
     await reload();
   });
 
@@ -250,6 +258,7 @@ function CategoriesStep({ profile, mine, site, reload, lang, onBack, onNext, can
                   </span>
                 </span>
               </button>
+              {!entry && why && open && <button onClick={onBack} className="-mt-2 px-4 pb-3 pl-[4.5rem] text-left text-xs font-bold underline">{t("fixProfile")} →</button>}
               {entry && captain && formatOf(c) === "showcase" && (
                 <div className="border-t border-paper/15 p-4">
                   <label className="mb-1 block text-sm text-paper/70" htmlFor={`crew-${c.slug}`}>{t("crewName")}</label>
@@ -263,13 +272,26 @@ function CategoriesStep({ profile, mine, site, reload, lang, onBack, onNext, can
               {entry && c.team && (
                 <div className="border-t border-paper/15 p-4">
                   {mate && <p className="mb-2 text-sm"><b>{mateName?.stage_name ?? "—"}</b> ({mateName?.code}) · {entry.partner_status === "accepted" ? t("partnerAccepted") : t("partnerPending")}</p>}
-                  {captain && entry.partner_status !== "accepted" && (
-                    <div className="flex gap-2">
-                      <input value={codes[c.slug] ?? ""} onChange={(e) => setCodes({ ...codes, [c.slug]: e.target.value })} placeholder={t("partnerCode")} inputMode="numeric"
-                        className="min-w-0 flex-1 rounded-2xl bg-white px-4 py-3 text-base text-ink" />
-                      <button disabled={busy} onClick={() => invite(entry)} className="rounded-2xl bg-kj px-5 font-black text-ink">{t("invite")}</button>
-                    </div>
-                  )}
+                  {captain && entry.partner_status !== "accepted" && (() => {
+                    const byCode = (
+                      <div className="flex gap-2">
+                        <input value={codes[c.slug] ?? ""} onChange={(e) => setCodes({ ...codes, [c.slug]: e.target.value })} placeholder={t("partnerCode")} inputMode="numeric"
+                          className="min-w-0 flex-1 rounded-2xl bg-white px-4 py-3 text-base text-ink" />
+                        <button disabled={busy} onClick={() => invite(entry)} className="rounded-2xl bg-kj px-5 font-black text-ink">{t("invite")}</button>
+                      </div>
+                    );
+                    // Before the event-day migration there's no invite link: only the dancer ID works.
+                    if (!entry.join_token || !open) return byCode;
+                    return (
+                      <>
+                        <InviteLink token={entry.join_token} cat={info?.name ?? c.name} lang={lang} />
+                        <details className="mt-3">
+                          <summary className="cursor-pointer text-sm text-paper/70">{t("orPartnerCode")}</summary>
+                          <div className="mt-2">{byCode}</div>
+                        </details>
+                      </>
+                    );
+                  })()}
                 </div>
               )}
             </li>
@@ -294,6 +316,8 @@ function PaymentStep({ profile, mine, site, reload, lang, onBack, onDone, hasEnt
   const [reference, setReference] = useState(p?.reference ?? "");
   const [file, setFile] = useState<File | null>(null);
   const done = p?.status === "paid" || p?.status === "pending";
+  // A screenshot or a sender name is enough: many people don't know what a "reference" is.
+  const hasProof = !!(reference.trim() || file || p?.proof_path);
 
   const submit = () => run(async () => {
     let proof_path = p?.proof_path ?? null;
@@ -315,6 +339,13 @@ function PaymentStep({ profile, mine, site, reload, lang, onBack, onDone, hasEnt
         <p className="display text-5xl text-kj">{site.feeIdr}</p>
         <p className="text-paper/60">{site.feeUsd} · PayPal</p>
         <p className="mt-3 whitespace-pre-line text-paper/85">{tx(site.paymentInfo, lang)}</p>
+        {site.qrisImage && p?.status !== "paid" && (
+          <figure className="mt-4 rounded-2xl bg-white p-3 text-center text-ink">
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img src={site.qrisImage} alt="QRIS" className="mx-auto w-full max-w-64" />
+            <figcaption className="mt-1 text-sm font-bold">{t("scanQris")}</figcaption>
+          </figure>
+        )}
       </section>
 
       {p?.status === "paid" && <p className="mt-4 rounded-2xl bg-kj p-4 font-bold">✓ {t("paymentPaid")}</p>}
@@ -333,14 +364,16 @@ function PaymentStep({ profile, mine, site, reload, lang, onBack, onDone, hasEnt
               ))}
             </div>
           </div>
+          <label className={`flex min-h-16 cursor-pointer items-center justify-center gap-2 rounded-2xl border-2 border-dashed px-4 text-center font-bold ${file ? "border-ink bg-kj" : "border-ink/30 bg-white"}`}>
+            <input type="file" accept="image/*,application/pdf" onChange={(e) => setFile(e.target.files?.[0] ?? null)} className="sr-only" />
+            {file ? `✓ ${t("fileChosen")}: ${file.name.slice(0, 28)}` : p?.proof_path ? `✓ ${t("fileChosen")}` : `📎 ${t("uploadProof")}`}
+          </label>
           <label className="block">
             <span className="mb-1 block text-sm font-bold">{t("reference")}</span>
             <input value={reference} maxLength={120} onChange={(e) => setReference(e.target.value)} className={big} />
+            <span className="mt-1 block text-sm text-ink/55">{t("referenceHint")}</span>
           </label>
-          <label className={`flex min-h-16 cursor-pointer items-center justify-center gap-2 rounded-2xl border-2 border-dashed px-4 text-center font-bold ${file ? "border-ink bg-kj" : "border-ink/30 bg-white"}`}>
-            <input type="file" accept="image/*,application/pdf" onChange={(e) => setFile(e.target.files?.[0] ?? null)} className="sr-only" />
-            {file ? `✓ ${t("fileChosen")}: ${file.name.slice(0, 28)}` : `📎 ${t("uploadProof")}`}
-          </label>
+          <p className="text-sm text-ink/60">{tx(site.paymentCheckNote, lang)}</p>
           {note}
         </div>
       )}
@@ -349,7 +382,7 @@ function PaymentStep({ profile, mine, site, reload, lang, onBack, onDone, hasEnt
         <button onClick={onBack} className={backBtn}>‹</button>
         {done && !file && reference === (p?.reference ?? "")
           ? <button onClick={onDone} className={primaryBtn}>{t("next")} →</button>
-          : <button disabled={busy || !hasEntries || !reference.trim()} onClick={submit} className={primaryBtn}>{busy ? t("sending") : t("submitPayment")} →</button>}
+          : <button disabled={busy || !hasEntries || !hasProof} onClick={submit} className={primaryBtn}>{busy ? t("sending") : hasProof ? `${t("submitPayment")} →` : t("needProof")}</button>}
       </BottomBar>
     </div>
   );
@@ -390,6 +423,9 @@ function MyBattles({ entryIds, lang }: { entryIds: number[]; lang: Lang }) {
   const mineB = board.battles.filter((b) => (b.a_entry && set.has(b.a_entry)) || (b.b_entry && set.has(b.b_entry)));
   const live = mineB.find((b) => b.status === "live");
   if (!mineB.length) return null;
+  // How many battles are still to go before my next one, in my category's running order.
+  const nextMine = runOrder(board).find((b) => b.status === "pending" && mineB.includes(b));
+  const before = !live && nextMine ? runOrder(board).filter((b) => b.category === nextMine.category && (b.status === "pending" || b.status === "live")).findIndex((b) => b.id === nextMine.id) : -1;
   const catName = (slug: string) => board.cats.find((c) => c.slug === slug)?.name ?? slug;
   const label = (b: (typeof mineB)[number]) => {
     const c = board.cats.find((x) => x.slug === b.category);
@@ -397,6 +433,7 @@ function MyBattles({ entryIds, lang }: { entryIds: number[]; lang: Lang }) {
   };
   return (
     <Card title={t("battles")} className={live ? "ring-4 ring-stamp" : ""}>
+      {before >= 0 && <p className={`mb-3 rounded-md px-4 py-3 font-bold ${before === 0 ? "bg-gold" : "bg-ink/10"}`}>{before === 0 ? t("youreNext") : fill(t("battlesBefore"), { n: before })} · {catName(nextMine!.category)}</p>}
       {live && <p className="mb-3 rounded-md bg-stamp px-4 py-3 font-bold text-white">🔴 {t("onStageNow")} {entryName(board, live.a_entry)}{isSolo(live) ? "" : ` vs ${entryName(board, live.b_entry)}`}</p>}
       <ul className="divide-y divide-ink/10">
         {mineB.map((b) => {
@@ -437,5 +474,90 @@ function Scores({ mine, lang }: { mine: Mine; lang: Lang }) {
         );
       })}
     </Card>
+  );
+}
+
+/** The link a captain sends to their 2vs2 partner. */
+function InviteLink({ token, cat, lang }: { token: string; cat: string; lang: Lang }) {
+  const t = tr(lang);
+  const [copied, setCopied] = useState(false);
+  const link = joinLink(token);
+  const text = `${fill(t("shareText"), { cat })} ${link}`;
+  const copy = async () => {
+    try { await navigator.clipboard.writeText(link); } catch { window.prompt(t("copyLink"), link); }
+    setCopied(true);
+    setTimeout(() => setCopied(false), 2500);
+  };
+  return (
+    <div>
+      <p className="font-bold">{t("invitePartner")}</p>
+      <p className="text-sm text-paper/70">{t("inviteLinkBody")}</p>
+      <div className="mt-2 grid grid-cols-2 gap-2">
+        <a href={waLink(text)} target="_blank" rel="noopener noreferrer" className="flex min-h-12 items-center justify-center rounded-2xl bg-kj px-3 text-center font-black text-ink">{t("shareWa")}</a>
+        <button onClick={copy} className="min-h-12 rounded-2xl border-2 border-paper/30 px-3 font-bold">{copied ? `✓ ${t("copied")}` : t("copyLink")}</button>
+      </div>
+    </div>
+  );
+}
+
+/** Shown after opening a partner's invite link: who invited you, then one tap to join. */
+function JoinCard({ profileDone, lang, goProfile, onJoined }: { profileDone: boolean; lang: Lang; goProfile: () => void; onJoined: () => Promise<void> }) {
+  const t = tr(lang);
+  const [token, setToken] = useState<string | null>(null);
+  useEffect(() => { const f = setTimeout(() => setToken(pendingJoin()), 0); return () => clearTimeout(f); }, []);
+  const invite = useJoinPreview(token);
+  const { busy, run, note } = useAction();
+  if (!token) return null;
+  const drop = () => { clearJoin(); setToken(null); };
+  const join = () => run(async () => {
+    const { error } = await sb().rpc("kj_join_team", { token });
+    if (error) throw new Error(error.message);
+    drop();
+    await onJoined();
+  }, t("joinDone"));
+  return (
+    <section className="mb-4 rounded-3xl bg-kj p-5 ring-4 ring-ink">
+      <p className="label">{t("joinTitle")}</p>
+      <p className="display mt-1 text-3xl leading-tight">{invite ? fill(t("joinBody"), { captain: invite.captain, cat: invite.category_name }) : t("loading")}</p>
+      {invite?.full && <p className="mt-2 font-bold">{t("joinFull")}</p>}
+      {invite && !invite.full && !invite.open && <p className="mt-2 font-bold">{t("joinClosed")}</p>}
+      {invite && !invite.full && invite.open && !profileDone && <p className="mt-2">{t("joinFinish")}</p>}
+      {note && <div className="mt-3">{note}</div>}
+      <div className="mt-4 flex flex-wrap gap-2">
+        {invite && !invite.full && invite.open && (profileDone
+          ? <Btn disabled={busy} onClick={join}>{t("joinBtn")} →</Btn>
+          : <Btn onClick={goProfile}>{t("stepProfile")} →</Btn>)}
+        <Btn kind="ghost" disabled={busy} onClick={drop}>{t("joinLater")}</Btn>
+      </div>
+    </section>
+  );
+}
+
+// Most dancers are from Indonesia and nearby; anyone else picks "Other" and types the code.
+const COUNTRIES = ["ID", "MY", "SG", "TH", "PH", "VN", "KH", "MM", "BN", "TL", "JP", "KR", "CN", "TW", "HK", "IN", "AU", "NZ", "US", "CA", "GB", "FR", "DE", "NL", "RU", "BR"];
+
+function CountryField({ value, onChange, lang }: { value: string; onChange: (v: string) => void; lang: Lang }) {
+  const t = tr(lang);
+  const code = (value || "ID").toUpperCase();
+  const [other, setOther] = useState(!COUNTRIES.includes(code));
+  let names: Intl.DisplayNames | null = null;
+  try { names = new Intl.DisplayNames([lang === "id" ? "id" : "en"], { type: "region" }); } catch {}
+  const name = (c: string) => names?.of(c) ?? c;
+  return (
+    <div className="space-y-2">
+      <label className="block">
+        <span className="mb-1 block text-sm font-bold">{t("country")}</span>
+        <select value={other ? "other" : code} onChange={(e) => { if (e.target.value === "other") { setOther(true); onChange(""); } else { setOther(false); onChange(e.target.value); } }} className={big}>
+          {COUNTRIES.map((c) => <option key={c} value={c}>{name(c)}</option>)}
+          <option value="other">{t("otherCountry")}</option>
+        </select>
+      </label>
+      {other && (
+        <label className="block">
+          <span className="mb-1 block text-sm font-bold">{t("countryOther")}</span>
+          <input value={value} maxLength={2} autoCapitalize="characters" onChange={(e) => onChange(e.target.value.replace(/[^a-z]/gi, "").toUpperCase())} className={big} />
+        </label>
+      )}
+    </div>
   );
 }

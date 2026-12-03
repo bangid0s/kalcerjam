@@ -45,6 +45,38 @@ export function rankPrelims(entries: Id[], scores: Score[]): Ranked[] {
   return rows;
 }
 
+/** Settle prelim ties with tie-break battles. Within a group of dancers on the same score, a dancer
+ *  who won a tie-break against another member of the group ranks above them. Dancers with the same
+ *  number of tie-break wins inside their group stay level (and stay flagged `tied`). */
+export function applyTiebreaks(ranked: Ranked[], results: { winner: Id; loser: Id }[]): Ranked[] {
+  const out: Ranked[] = [];
+  for (let i = 0; i < ranked.length; ) {
+    let j = i;
+    while (j < ranked.length && ranked[j].rank === ranked[i].rank) j++;
+    const group = ranked.slice(i, j);
+    if (group.length === 1) out.push({ ...group[0] });
+    else {
+      const ids = new Set(group.map((r) => r.entry));
+      const wins = new Map(group.map((r) => [r.entry, results.filter((x) => x.winner === r.entry && ids.has(x.loser)).length]));
+      const w = (r: Ranked) => wins.get(r.entry) ?? 0;
+      const sorted = [...group].sort((x, y) => w(y) - w(x) || x.entry - y.entry);
+      for (const r of sorted) {
+        const ahead = sorted.filter((o) => w(o) > w(r)).length;
+        out.push({ ...r, rank: group[0].rank + ahead, tied: sorted.some((o) => o !== r && w(o) === w(r)) });
+      }
+    }
+    i = j;
+  }
+  return out;
+}
+
+/** The two dancers to put in a tie-break battle when the cut line falls inside a tie: the last one
+ *  in and the first one out. Null when the cut is clean. */
+export function cutTiebreak(ranked: Ranked[], cut: number): [Id, Id] | null {
+  const inside = ranked[cut - 1], outside = ranked[cut];
+  return inside && outside && inside.rank === outside.rank ? [inside.entry, outside.entry] : null;
+}
+
 // ---------- Bracket ----------
 
 /** Standard seeding order for a bracket of `size` (power of two): 16 → 1,16,8,9,5,12,4,13,3,14,6,11,7,10,2,15. */
@@ -84,6 +116,33 @@ export function firstRound(seeded: Id[], size: number): Pairing[] {
     out.push({ round: 1, slot: i / 2, a, b, winner: a && !b ? a : b && !a ? b : null });
   }
   return out;
+}
+
+/** Keep crewmates apart in the first round. `seeded` is best seed first (as for firstRound). When
+ *  two dancers from the same crew would meet, the lower seed swaps places with the nearest other
+ *  lower seed that removes the clash without making a new one. Top seeds never move, and byes stay
+ *  where they are. Returns the new order and the swaps made (for the log). */
+export function separateCrews(seeded: Id[], size: number, crewOf: (id: Id) => string): { order: Id[]; swaps: [Id, Id][] } {
+  const order = [...seeded];
+  const pos = seedOrder(size);
+  const opp = new Map<number, number>();
+  for (let i = 0; i < size; i += 2) { opp.set(pos[i], pos[i + 1]); opp.set(pos[i + 1], pos[i]); }
+  const crew = (seed: number) => { const id = order[seed - 1]; return id == null ? "" : crewOf(id).trim().toLowerCase(); };
+  const clash = (seed: number) => { const c = crew(seed); return !!c && c === crew(opp.get(seed)!); };
+  const swap = (x: number, y: number) => { [order[x - 1], order[y - 1]] = [order[y - 1], order[x - 1]]; };
+  const lowers = pos.filter((s) => s > opp.get(s)! && s <= order.length && order[s - 1] != null);
+  const swaps: [Id, Id][] = [];
+  for (let s = 1; s <= size / 2; s++) {
+    const lo = opp.get(s)!;
+    if (!clash(s) || lo > order.length) continue;
+    const options = lowers.filter((c) => c !== lo).sort((x, y) => Math.abs(x - lo) - Math.abs(y - lo) || x - y);
+    for (const c of options) {
+      swap(lo, c);
+      if (!clash(lo) && !clash(c)) { swaps.push([order[c - 1], order[lo - 1]]); break; }
+      swap(lo, c);
+    }
+  }
+  return { order, swaps };
 }
 
 /** Where the winner of (round, slot) goes next, or null after the final. */

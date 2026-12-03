@@ -8,6 +8,7 @@ import { Accounts } from "./Accounts";
 import { JudgeCategoryPicker, loadJudgeSetup, setJudge, type JudgeSetup } from "./Panels";
 import type { Site } from "./MeApp";
 import { Btn, Card, Field, Notice, Pill, Stat, inputCls, useAction } from "./ui";
+import { waLink } from "./join";
 
 type Tab = "show" | "run" | "checkin" | "payments" | "dancers" | "people" | "accounts" | "log";
 
@@ -169,7 +170,28 @@ function Scanner({ onCode }: { onCode: (c: string) => void }) {
 
 // ---------------- Payments ----------------
 
-type PayRow = Payment & { profile?: Pick<Profile, "code" | "name" | "stage_name" | "email" | "phone"> };
+type PayRow = Payment & { profile?: Pick<Profile, "code" | "name" | "stage_name" | "email" | "phone" | "lang"> };
+
+/** Ready-made WhatsApp message for a payment decision, in the dancer's language. */
+function payMessage(p: PayRow, siteUrl: string) {
+  const name = p.profile?.stage_name || p.profile?.name || "";
+  const id = p.profile?.lang === "id";
+  if (p.status === "paid") return id
+    ? `Halo ${name}! Pembayaran Kalcer Jam kamu sudah dikonfirmasi ✅ QR pass-mu sudah terbuka di ${siteUrl}/dashboard. Sampai jumpa di hari H!`
+    : `Hi ${name}! Your Kalcer Jam payment is confirmed ✅ Your QR pass is ready at ${siteUrl}/dashboard. See you on event day!`;
+  return id
+    ? `Halo ${name}, pembayaran Kalcer Jam kamu belum bisa kami cocokkan${p.note ? ` (${p.note})` : ""}. Tolong cek lalu kirim ulang di ${siteUrl}/dashboard. Terima kasih!`
+    : `Hi ${name}, we couldn't match your Kalcer Jam payment yet${p.note ? ` (${p.note})` : ""}. Please check and send it again at ${siteUrl}/dashboard. Thanks!`;
+}
+
+/** Email the dancer (if email sending is set up). Never blocks the decision itself. */
+async function notifyByEmail(dancer_id: string): Promise<string> {
+  try {
+    const { data, error } = await sb().functions.invoke("kj-notify", { body: { kind: "payment", dancer_id } });
+    if (error) return " Email not sent (the kj-notify function isn't deployed yet).";
+    return (data as { sent?: boolean })?.sent ? " Email sent." : "";
+  } catch { return ""; }
+}
 
 function Payments() {
   const [rows, setRows] = useState<PayRow[] | null>(null);
@@ -181,7 +203,7 @@ function Payments() {
     try {
       const pays = (await must(sb().from("kj_payments").select("*").order("submitted_at", { ascending: false }))) as Payment[];
       const ids = pays.map((p) => p.dancer_id);
-      const profs = ids.length ? ((await must(sb().from("kj_profiles").select("id,code,name,stage_name,email,phone").in("id", ids))) as (Profile & { id: string })[]) : [];
+      const profs = ids.length ? ((await must(sb().from("kj_profiles").select("id,code,name,stage_name,email,phone,lang").in("id", ids))) as (Profile & { id: string })[]) : [];
       const by = new Map(profs.map((p) => [p.id, p]));
       setRows(pays.map((p) => ({ ...p, profile: by.get(p.dancer_id) })));
     } catch (e) { setErr(errMsg(e)); }
@@ -193,12 +215,24 @@ function Payments() {
     if (error) throw new Error(error.message);
     window.open(data.signedUrl, "_blank", "noopener");
   });
-  const decide = (p: PayRow, status: "paid" | "rejected" | "pending") => run(async () => {
-    const note = status === "rejected" ? prompt("Reason (shown to the dancer's team only):", p.note) ?? p.note : p.note;
-    await must(sb().from("kj_payments").update({ status, note }).eq("dancer_id", p.dancer_id));
-    await log(`payment.${status}`, { dancer: p.profile?.code, reference: p.reference });
-    await load();
-  });
+  const [told, setTold] = useState<Set<string>>(new Set());
+  const [msg, setMsg] = useState("");
+  const decide = (p: PayRow, status: "paid" | "rejected" | "pending") => {
+    let note = p.note;
+    if (status === "rejected") {
+      const why = prompt("Why? The dancer sees this reason, so they know what to fix (e.g. \"amount is Rp150.000, should be Rp200.000\").", p.note);
+      if (why === null) return;
+      note = why;
+    }
+    let mailed = "";
+    run(async () => {
+      await must(sb().from("kj_payments").update({ status, note }).eq("dancer_id", p.dancer_id));
+      await log(`payment.${status}`, { dancer: p.profile?.code, reference: p.reference });
+      if (status !== "pending") mailed = await notifyByEmail(p.dancer_id);
+      await load();
+    }).then((ok) => { if (ok && status !== "pending") setMsg(`${p.profile?.stage_name || p.profile?.code}: ${status === "paid" ? "confirmed" : "rejected"}.${mailed} Tap WhatsApp in the row to tell them.`); });
+  };
+
 
   if (err) return <Notice kind="err">{err}</Notice>;
   if (!rows) return <p>Loading…</p>;
@@ -214,6 +248,7 @@ function Payments() {
         {(["pending", "paid", "rejected", "all"] as const).map((f) => <button key={f} onClick={() => setFilter(f)} className={`rounded-full px-3 py-1 text-sm font-bold capitalize ${filter === f ? "bg-ink text-paper" : "bg-white"}`}>{f}</button>)}
       </div>
       {note}
+      {msg && <Notice kind="ok" onClose={() => setMsg("")}>{msg}</Notice>}
       <div className="paper overflow-x-auto">
         <table className="w-full text-left text-sm">
           <thead className="border-b border-ink/15 text-ink/60"><tr>{["Dancer", "Method", "Reference", "Amount", "Sent", "Proof", ""].map((h) => <th key={h} className="px-3 py-2.5 font-semibold">{h}</th>)}</tr></thead>
@@ -230,6 +265,13 @@ function Payments() {
                   {p.status === "pending" && <><Btn kind="kj" disabled={busy} onClick={() => decide(p, "paid")}>Confirm</Btn> <Btn kind="ghost" disabled={busy} onClick={() => decide(p, "rejected")}>Reject</Btn></>}
                   {p.status === "paid" && <span title={`by ${p.verified_by}`}><Pill tone="ok">Paid</Pill></span>}
                   {p.status === "rejected" && <Btn kind="ghost" disabled={busy} onClick={() => decide(p, "pending")}>Reopen</Btn>}
+                  {p.status !== "pending" && p.profile?.phone && (
+                    <a href={waLink(payMessage(p, window.location.origin), p.profile.phone)} target="_blank" rel="noopener noreferrer"
+                      onClick={() => setTold(new Set(told).add(p.dancer_id))}
+                      className={`ml-2 inline-flex rounded-full px-3 py-1.5 text-sm font-bold ${told.has(p.dancer_id) ? "bg-ink/10 text-ink/60" : "bg-kj text-ink"}`}>
+                      {told.has(p.dancer_id) ? "✓ WhatsApp" : "WhatsApp"}
+                    </a>
+                  )}
                 </td>
               </tr>
             ))}

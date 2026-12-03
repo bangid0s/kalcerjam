@@ -1,15 +1,15 @@
 "use client";
 
 import type { ReactNode } from "react";
-import { BOARD_TABLES, entryName, formatOf, isSolo, loadBoard, runOrder, useLive } from "@/components/me/data";
+import { entryName, formatOf, isSolo, loadPublicBoard, runOrder, useLive } from "@/components/me/data";
 import { BracketView, PodiumView, SmokeView, battleTitle } from "@/components/me/boards";
 import { SectionTag } from "./bits";
 
 type Copy = { nowLabel: string; nextLabel: string; bracketsTag: string; smokeTag: string; footnote: string; stream: ReactNode };
 
-/** Public live view from Supabase (Realtime). Shows the static `preview` until the first battle exists. */
+/** Public live view from the cached /api/board (polled, no Realtime connection per viewer). Shows the static `preview` until the first battle exists. */
 export function LiveBoard({ copy, preview }: { copy: Copy; preview: ReactNode }) {
-  const { data: board } = useLive(loadBoard, BOARD_TABLES, 20000);
+  const { data: board } = useLive(loadPublicBoard, [], 4000);
   if (!board || board.battles.length === 0) return <>{preview}</>;
 
   const order = runOrder(board);

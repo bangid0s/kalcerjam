@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { sb } from "@/components/admin/supabase";
 import { fromPanel, tally, type Pick, type ShowcaseCriterion, type ShowcaseSheet } from "@/lib/tournament";
+import { boardFromJson, loadBoardWith, type Board } from "@/lib/board";
 
 export { sb };
 
@@ -19,24 +20,32 @@ export type Category = {
   slug: string; name: string; sort: number; rule: "open" | "bgirl" | "u12" | "o35"; team: boolean; smoke: boolean; format?: Format;
   registration_open: boolean; phase: Phase; bracket_size: number; smoke_qualifiers: number; smoke_target: number;
   age_ref_date: string; results_published: boolean; podium?: number[];
+  /** Keep dancers from the same crew apart in the first bracket round. */
+  separate_crews?: boolean;
 };
 export type Entry = {
   id: number; category: string; dancer_id: string | null; partner_id: string | null; partner_status: "pending" | "accepted" | "declined" | null;
   guest_name: string | null; invited: boolean; team_name: string; seed: number | null; status: "active" | "withdrawn" | "disqualified"; created_at: string;
+  /** Secret for the partner invite link (/dashboard?join=…). Missing before the event-day migration. */
+  join_token?: string;
   /** Walk-ins and invited dancers without an account (no dancer_id): paid at the door, not yet, or free. */
   guest_pay_status?: GuestPay; guest_pay_method?: string; guest_pay_amount?: string; guest_pay_note?: string; guest_pay_at?: string | null; guest_pay_by?: string | null;
 };
 export type GuestPay = "paid" | "unpaid" | "waived";
 export type PublicEntry = { id: number; category: string; seed: number | null; status: string; invited: boolean; label: string; code: string | null; crew: string; city: string; country: string };
 export type Battle = {
-  id: number; category: string; kind: "prelim" | "bracket" | "smoke" | "showcase"; round: number; slot: number; a_entry: number | null; b_entry: number | null;
+  id: number; category: string; kind: BattleKind; round: number; slot: number; a_entry: number | null; b_entry: number | null;
   winner_entry: number | null; status: "pending" | "live" | "done"; walkover: boolean; vote_round: number; decided_at: string | null;
 };
+/** prelim = scored heat, bracket = voted battle, smoke = team-called exchange, showcase = scored
+ *  performance, tiebreak = voted battle that settles a prelim tie on the cut line. */
+export type BattleKind = "prelim" | "bracket" | "smoke" | "showcase" | "tiebreak";
 export type SmokeRow = { category: string; lineup: number[]; on_floor: number | null; queue: number[]; points: Record<string, number>; champion: number | null; started_at: string | null };
 export type Payment = { dancer_id: string; status: "pending" | "paid" | "rejected"; method: string; amount: string; reference: string; proof_path: string | null; note: string; submitted_at: string; verified_at: string | null; verified_by: string | null };
 export type Vote = { battle_id: number; judge_id: string; vote_round: number; pick: Pick };
 export type ShowcaseRow = ShowcaseSheet & { battle_id: number | null };
 export type ScoreRow = { entry_id: number; judge_id: string; battle_id: number | null; mind: number; body: number; soul: number };
+export type NoteRow = { entry_id: number; judge_id: string; note: string };
 
 export const errMsg = (e: unknown) => (e && typeof e === "object" && "message" in e ? String((e as { message: unknown }).message) : String(e));
 
@@ -49,6 +58,7 @@ export async function must<T>(q: PromiseLike<{ data: T; error: { message: string
 
 /** Re-run `load` whenever one of `tables` changes (Supabase Realtime), with a slow poll as a fallback. */
 export function useLive<T>(load: () => Promise<T>, tables: string[], pollMs = 15000) {
+  // tables = [] means polling only (no Realtime connection), e.g. for the public live page.
   const [data, setData] = useState<T | null>(null);
   const [error, setError] = useState("");
   const loadRef = useRef(load);
@@ -63,51 +73,30 @@ export function useLive<T>(load: () => Promise<T>, tables: string[], pollMs = 15
   useEffect(() => {
     const first = setTimeout(reload, 0);
     const soon = () => { if (timer.current) clearTimeout(timer.current); timer.current = setTimeout(reload, 250); };
-    const ch = sb().channel(`kj-live-${key}-${Math.random().toString(36).slice(2)}`);
-    for (const t of key.split(",")) ch.on("postgres_changes", { event: "*", schema: "public", table: t }, soon);
-    ch.subscribe();
+    const ch = key ? sb().channel(`kj-live-${key}-${Math.random().toString(36).slice(2)}`) : null;
+    if (ch) {
+      for (const t of key.split(",")) ch.on("postgres_changes", { event: "*", schema: "public", table: t }, soon);
+      ch.subscribe();
+    }
     const poll = setInterval(reload, pollMs);
     const onFocus = () => reload();
     window.addEventListener("focus", onFocus);
-    return () => { clearTimeout(first); clearInterval(poll); window.removeEventListener("focus", onFocus); sb().removeChannel(ch); };
+    return () => { clearTimeout(first); clearInterval(poll); window.removeEventListener("focus", onFocus); if (ch) sb().removeChannel(ch); };
   }, [key, pollMs, reload]);
 
   return { data, error, reload };
 }
 
-export type Board = {
-  cats: Category[];
-  battles: Battle[];
-  entries: Map<number, PublicEntry>;
-  smoke: Map<string, SmokeRow>;
-  /** Judge ids on each category's panel (accounts that still have the judge role). Crew only. */
-  panels: Map<string, string[]>;
-};
+export type { Board } from "@/lib/board";
 
 /** Everything the live views need: categories, battles, entry names, smoke boards and judge panels. */
-export async function loadBoard(): Promise<Board> {
-  const [cats, battles, entries, smoke, seats, judges] = await Promise.all([
-    must(sb().from("kj_categories").select("*").order("sort")),
-    must(sb().from("kj_battles").select("*").order("id")),
-    must(sb().from("kj_public_entries").select("*")),
-    must(sb().from("kj_smoke").select("*")),
-    // Panels are crew-only; for anyone else these come back empty. Before the panels migration the table is missing: treat as empty.
-    sb().from("kj_category_judges").select("category, judge_id"),
-    sb().from("kj_people").select("id").eq("role", "judge"),
-  ]);
-  const isJudge = new Set(((judges.data ?? []) as { id: string }[]).map((j) => j.id));
-  const panels = new Map<string, string[]>();
-  for (const s of (seats.data ?? []) as PanelSeat[]) {
-    if (!isJudge.has(s.judge_id)) continue;
-    panels.set(s.category, [...(panels.get(s.category) ?? []), s.judge_id]);
-  }
-  return {
-    cats: cats as Category[],
-    battles: battles as Battle[],
-    entries: new Map((entries as PublicEntry[]).map((e) => [e.id, e])),
-    smoke: new Map((smoke as SmokeRow[]).map((s) => [s.category, s])),
-    panels,
-  };
+export const loadBoard = (): Promise<Board> => loadBoardWith(sb());
+
+/** The public board from the cached /api/board endpoint: no Supabase connection per viewer. */
+export async function loadPublicBoard(): Promise<Board> {
+  const res = await fetch("/api/board", { cache: "no-store" });
+  if (!res.ok) throw new Error(`Live board unavailable (${res.status})`);
+  return boardFromJson(await res.json());
 }
 export const BOARD_TABLES = ["kj_battles", "kj_smoke", "kj_categories", "kj_entries", "kj_category_judges"];
 
@@ -121,11 +110,13 @@ export const needsPanel = (c: Category) => formatOf(c) !== "smoke";
 
 export const entryName = (b: Board | null, id: number | null | undefined) => (id == null ? "TBA" : b?.entries.get(id)?.label ?? `#${id}`);
 
+/** Where each kind of battle falls in a category's running order (tie-breaks come right after prelims). */
+export const KIND_ORDER: Record<BattleKind, number> = { prelim: 0, tiebreak: 1, bracket: 2, smoke: 3, showcase: 4 };
+
 /** Order battles the way they are called: by category order, prelims → bracket → smoke, then round and slot. */
 export function runOrder(b: Board): Battle[] {
   const sort = new Map(b.cats.map((c) => [c.slug, c.sort]));
-  const kind = { prelim: 0, bracket: 1, smoke: 2, showcase: 3 };
-  return [...b.battles].sort((x, y) => (sort.get(x.category) ?? 0) - (sort.get(y.category) ?? 0) || kind[x.kind] - kind[y.kind] || x.round - y.round || x.slot - y.slot);
+  return [...b.battles].sort((x, y) => (sort.get(x.category) ?? 0) - (sort.get(y.category) ?? 0) || KIND_ORDER[x.kind] - KIND_ORDER[y.kind] || x.round - y.round || x.slot - y.slot);
 }
 
 /** Vote count for the battle's current round. Only judges on the panel count; the majority is of the panel. */

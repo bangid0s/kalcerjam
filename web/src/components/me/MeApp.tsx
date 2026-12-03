@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import type { Session } from "@supabase/supabase-js";
 import type { Lang, T } from "@/lib/i18n";
 import { errMsg, must, sb, type Profile, type Role } from "./data";
@@ -12,12 +12,15 @@ import { Spectator } from "./Spectator";
 import { Judge } from "./Judge";
 import { Mc } from "./Mc";
 import { Team } from "./Team";
+import { captureJoin, pendingJoin, useJoinPreview } from "./join";
 
 /** Bits of CMS content the dashboards need, passed in from the server page. */
 export type Site = {
   feeIdr: string;
   feeUsd: string;
   paymentInfo: T;
+  qrisImage: string;
+  paymentCheckNote: T;
   rsvpOpen: boolean;
   googleLogin: boolean;
   categories: { slug: string; name: string; day: number; unit: T; prize: T; eligibility: T }[];
@@ -39,6 +42,7 @@ export function MeApp({ site }: { site: Site }) {
   const [session, setSession] = useState<Session | null | undefined>(undefined);
   const [lang, setLangState] = useState<Lang>("en");
   useEffect(() => {
+    captureJoin();
     const t = setTimeout(() => setLangState(initialLang()), 0);
     sb().auth.getSession().then(({ data }) => setSession(data.session));
     const { data } = sb().auth.onAuthStateChange((_e, s) => setSession(s));
@@ -63,6 +67,10 @@ function Signed({ session, site, lang, setLang }: { session: Session; site: Site
   const [isSuper, setIsSuper] = useState(false);
   const [view, setView] = useState<View | null>(null);
   const [err, setErr] = useState("");
+  const [welcomed, setWelcomed] = useState(true);
+  const autoDancer = useRef(false);
+  useEffect(() => { const f = setTimeout(() => { try { setWelcomed(!!localStorage.getItem(`kj-welcomed-${uid}`)); } catch {} }, 0); return () => clearTimeout(f); }, [uid]);
+  const markWelcomed = () => { try { localStorage.setItem(`kj-welcomed-${uid}`, "1"); } catch {} setWelcomed(true); };
 
   const loadProfile = useCallback(async () => {
     try {
@@ -85,10 +93,19 @@ function Signed({ session, site, lang, setLang }: { session: Session; site: Site
     return () => clearTimeout(first);
   }, [loadProfile, session.user.email]);
 
+  // Opened a partner invite link: the account has to be a dancer to join.
+  useEffect(() => {
+    if (profile?.role !== "spectator" || isAdmin || autoDancer.current || !pendingJoin()) return;
+    autoDancer.current = true;
+    sb().from("kj_profiles").update({ role: "participant" }).eq("id", uid).then(() => loadProfile());
+  }, [profile?.role, isAdmin, uid, loadProfile]);
+
   if (err) return <Center><Notice kind="err">{err}</Notice><p className="mt-4 text-sm text-ink/60">If this says a table is missing, the competition migration hasn&apos;t been applied to Supabase yet.</p></Center>;
   if (!profile) return <Center>{t("loading")}</Center>;
 
   const current: View = view ?? (isAdmin && (profile.role === "spectator" || profile.role === "participant") ? "team" : profile.role);
+  // First visit of a new account: ask "battle or watch?" instead of dropping them on the spectator page.
+  const firstVisit = !isAdmin && profile.role === "spectator" && !profile.stage_name && !profile.name && !welcomed;
   const views: View[] = isAdmin ? ["team", "judge", "mc", "participant", "spectator"] : [];
 
   const setRole = async (role: Role) => {
@@ -128,8 +145,9 @@ function Signed({ session, site, lang, setLang }: { session: Session; site: Site
       </header>
 
       <main className="mx-auto max-w-6xl px-4 pt-6">
+        {firstVisit && current === "spectator" && <Welcome lang={lang} onDancer={() => { markWelcomed(); setRole("participant"); }} onWatch={markWelcomed} />}
         {current === "participant" && <Dancer profile={profile} reloadProfile={loadProfile} site={site} lang={lang} onSpectator={() => setRole("spectator")} />}
-        {current === "spectator" && <Spectator profile={profile} site={site} lang={lang} onDancer={() => setRole("participant")} />}
+        {current === "spectator" && !firstVisit && <Spectator profile={profile} site={site} lang={lang} onDancer={() => setRole("participant")} />}
         {current === "judge" && <Judge uid={uid} preview={profile.role !== "judge"} onBecomeJudge={isAdmin ? () => setRole("judge") : undefined} />}
         {current === "mc" && <Mc />}
         {current === "team" && <Team isAdmin={isAdmin} isSuper={isSuper} site={site} />}
@@ -138,31 +156,71 @@ function Signed({ session, site, lang, setLang }: { session: Session; site: Site
   );
 }
 
+/** First sign-in: two big choices. */
+function Welcome({ lang, onDancer, onWatch }: { lang: Lang; onDancer: () => void; onWatch: () => void }) {
+  const t = tr(lang);
+  const card = "flex min-h-44 w-full flex-col justify-end rounded-3xl p-6 text-left transition-transform active:scale-[.99]";
+  return (
+    <div className="mx-auto max-w-xl py-6">
+      <h1 className="display text-5xl">{t("welcome")}</h1>
+      <p className="mt-2 text-lg text-ink/70">{t("pickPath")}</p>
+      <div className="mt-6 grid gap-3">
+        <button onClick={onDancer} className={`${card} bg-ink text-paper`}>
+          <span className="display text-5xl text-kj">{t("imDancing")} →</span>
+          <span className="mt-2 text-paper/75">{t("imDancingBody")}</span>
+        </button>
+        <button onClick={onWatch} className={`${card} bg-white text-ink`}>
+          <span className="display text-5xl">{t("imWatching")} →</span>
+          <span className="mt-2 text-ink/65">{t("imWatchingBody")}</span>
+        </button>
+      </div>
+    </div>
+  );
+}
+
 function Center({ children }: { children: React.ReactNode }) {
   return <div className="grid min-h-screen place-items-center p-6 text-center"><div className="max-w-md">{children}</div></div>;
 }
+
+/** Instagram, Facebook, TikTok and LINE open links in their own browser, where email sign-in links land in another app. */
+const inAppBrowser = () => typeof navigator !== "undefined" && /Instagram|FBAN|FBAV|FB_IAB|musical_ly|TikTok|BytedanceWebview|Line\//i.test(navigator.userAgent);
 
 function Login({ lang, setLang, google }: { lang: Lang; setLang: (l: Lang) => void; google: boolean }) {
   const t = tr(lang);
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
+  const [code, setCode] = useState("");
   const [mode, setMode] = useState<"link" | "password">("link");
-  const [state, setState] = useState<"idle" | "sending" | "sent">("idle");
+  const [state, setState] = useState<"idle" | "sending" | "sent" | "verifying">("idle");
   const [err, setErr] = useState("");
+  const [inApp, setInApp] = useState(false);
+  const [join, setJoin] = useState<string | null>(null);
+  useEffect(() => { const f = setTimeout(() => { setInApp(inAppBrowser()); setJoin(pendingJoin()); }, 0); return () => clearTimeout(f); }, []);
+  const invite = useJoinPreview(join);
   const redirectTo = () => `${window.location.origin}/dashboard`;
+  const clean = () => email.trim().toLowerCase();
 
-  const send = async (e: React.FormEvent) => {
+  const send = async (e?: React.FormEvent) => {
+    e?.preventDefault();
+    setErr("");
+    setCode("");
+    setState("sending");
+    const { error } = await sb().auth.signInWithOtp({ email: clean(), options: { emailRedirectTo: redirectTo() } });
+    if (error) { setErr(error.message); setState("idle"); } else setState("sent");
+  };
+  const verify = async (e: React.FormEvent) => {
     e.preventDefault();
     setErr("");
-    setState("sending");
-    const { error } = await sb().auth.signInWithOtp({ email: email.trim().toLowerCase(), options: { emailRedirectTo: redirectTo() } });
-    if (error) { setErr(error.message); setState("idle"); } else setState("sent");
+    setState("verifying");
+    const { error } = await sb().auth.verifyOtp({ email: clean(), token: code.replace(/\D/g, ""), type: "email" });
+    // On success onAuthStateChange swaps this screen for the dashboard.
+    if (error) { setErr(t("codeWrong")); setState("sent"); }
   };
   const withPassword = async (e: React.FormEvent) => {
     e.preventDefault();
     setErr("");
     setState("sending");
-    const { error } = await sb().auth.signInWithPassword({ email: email.trim().toLowerCase(), password });
+    const { error } = await sb().auth.signInWithPassword({ email: clean(), password });
     setState("idle");
     if (error) setErr(error.message === "Invalid login credentials" ? t("wrongPassword") : error.message);
   };
@@ -179,10 +237,34 @@ function Login({ lang, setLang, google }: { lang: Lang; setLang: (l: Lang) => vo
           <Link href="/"><img src="/brand/kj-letters.webp" alt="Kalcer Jam" className="w-32 brightness-0" /></Link>
           <button onClick={() => setLang(lang === "en" ? "id" : "en")} className="label rounded-full border-2 border-ink px-2.5 py-1">{lang === "en" ? "ID" : "EN"}</button>
         </div>
+        {invite && (
+          <p className="mt-6 rounded-md bg-ink px-4 py-3 text-paper">
+            <b className="text-kj">{invite.captain}</b> ({invite.captain_code}) {t("inviteFrom")} <b>{invite.category_name}</b>. {t("inviteSignIn")}
+          </p>
+        )}
         <h1 className="display mt-6 text-5xl">{t("signInTitle")}</h1>
         <p className="mt-2 text-ink/70">{t("signInBody")}</p>
-        {state === "sent" ? (
-          <p role="status" className="mt-6 rounded-md bg-ink px-4 py-4 text-paper">{t("linkSent")}</p>
+        {inApp && mode === "link" && (
+          <div role="note" className="mt-4 rounded-md border-2 border-ink bg-gold px-4 py-3 text-sm">
+            <b className="block">{t("inAppTitle")}</b>{t("inAppBody")}
+          </div>
+        )}
+        {state === "sent" || state === "verifying" ? (
+          <form onSubmit={verify} className="mt-6 space-y-3">
+            <p role="status" className="rounded-md bg-ink px-4 py-3 text-paper">{t("linkSent")}<span className="mt-1 block text-sm text-paper/60">{t("sentTo")} {clean()}</span></p>
+            <label className="block">
+              <span className="mb-1 block text-sm font-semibold">{t("codeLabel")}</span>
+              <input value={code} onChange={(e) => setCode(e.target.value.replace(/[^\d ]/g, "").slice(0, 10))} required autoFocus
+                inputMode="numeric" autoComplete="one-time-code" pattern="[0-9 ]{6,10}" placeholder="123456"
+                className={`${inputCls} text-center text-3xl font-black tracking-[.4em]`} />
+            </label>
+            <button disabled={state === "verifying" || code.replace(/\D/g, "").length < 6} className="btn btn-ink w-full disabled:opacity-50">{state === "verifying" ? t("verifying") : t("verifyCode")}</button>
+            <p className="text-center text-xs text-ink/55">{t("noEmail")}</p>
+            <div className="flex justify-between text-sm">
+              <button type="button" onClick={() => send()} className="underline">{t("resend")}</button>
+              <button type="button" onClick={() => { setState("idle"); setErr(""); }} className="underline">{t("otherEmail")}</button>
+            </div>
+          </form>
         ) : (
           <form onSubmit={mode === "link" ? send : withPassword} className="mt-6 space-y-3">
             <div className="grid grid-cols-2 gap-1 rounded-full bg-paper p-1" role="tablist">
@@ -203,7 +285,7 @@ function Login({ lang, setLang, google }: { lang: Lang; setLang: (l: Lang) => vo
             )}
             <button disabled={state === "sending"} className="btn btn-ink w-full disabled:opacity-50">{state === "sending" ? t("sending") : mode === "link" ? t("sendLink") : t("signInTitle")}</button>
             {mode === "password" && <button type="button" onClick={() => setMode("link")} className="w-full text-center text-sm underline">{t("forgotPassword")}</button>}
-            {google && (
+            {google && !inApp && (
               <>
                 <p className="text-center text-sm text-ink/50">{t("or")}</p>
                 <Btn kind="ghost" onClick={withGoogle} className="w-full py-3">{t("google")}</Btn>

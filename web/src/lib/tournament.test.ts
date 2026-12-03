@@ -2,7 +2,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
-  ageOn, bracketSizeFor, rankShowcase, showcaseDeduction, showcaseFinal, firstRound, fromPanel, ineligible, panelIssue, prelimPairs, propagate, rankPrelims, roundLabel, seedOrder,
+  ageOn, applyTiebreaks, bracketSizeFor, cutTiebreak, separateCrews, rankShowcase, showcaseDeduction, showcaseFinal, firstRound, fromPanel, ineligible, panelIssue, prelimPairs, propagate, rankPrelims, roundLabel, seedOrder,
   smokeApply, smokeBattle, smokeLeaders, smokeStart, tally, type Pairing, type Smoke,
 } from "./tournament.ts";
 
@@ -166,4 +166,46 @@ test("showcase: average of the panel's finals, ties on Performance then Choreogr
   assert.deepEqual(tie.map((r) => r.entry), [2, 1]); // same 80, crew 2 wins on Performance
   const level = rankShowcase([1, 2], [sheet(1, "a", [16, 16, 16, 16, 16]), sheet(2, "a", [16, 16, 16, 16, 16])]);
   assert.deepEqual(level.map((r) => [r.rank, r.tied]), [[1, true], [1, true]]);
+});
+
+test("tie-breaks: the winner ranks above the dancer they beat, the cut tie is settled", () => {
+  const s = (entry: number, judge: string, n: number) => ({ entry_id: entry, judge_id: judge, mind: n, body: n, soul: n });
+  // 1 is clear first; 2 and 3 are level on everything; 4 is last.
+  const ranked = rankPrelims([1, 2, 3, 4], [s(1, "j", 9), s(2, "j", 7), s(3, "j", 7), s(4, "j", 5)]);
+  assert.deepEqual(ranked.map((r) => [r.entry, r.rank, r.tied]), [[1, 1, false], [2, 2, true], [3, 2, true], [4, 4, false]]);
+  assert.deepEqual(cutTiebreak(ranked, 2), [2, 3]);
+  assert.equal(cutTiebreak(ranked, 3), null);
+  const after = applyTiebreaks(ranked, [{ winner: 3, loser: 2 }]);
+  assert.deepEqual(after.map((r) => [r.entry, r.rank, r.tied]), [[1, 1, false], [3, 2, false], [2, 3, false], [4, 4, false]]);
+  assert.equal(cutTiebreak(after, 2), null);
+  // A result between dancers who aren't level changes nothing.
+  assert.deepEqual(applyTiebreaks(ranked, [{ winner: 4, loser: 1 }]).map((r) => r.entry), [1, 2, 3, 4]);
+});
+
+test("tie-breaks: a three-way tie needs more than one battle", () => {
+  const s = (entry: number, n: number) => ({ entry_id: entry, judge_id: "j", mind: n, body: n, soul: n });
+  const ranked = rankPrelims([1, 2, 3], [s(1, 7), s(2, 7), s(3, 7)]);
+  const once = applyTiebreaks(ranked, [{ winner: 3, loser: 2 }]);
+  assert.deepEqual(once.map((r) => [r.entry, r.rank, r.tied]), [[3, 1, false], [1, 2, true], [2, 2, true]]);
+  assert.deepEqual(cutTiebreak(once, 2), [1, 2]);
+});
+
+test("crews: crewmates don't meet in round 1, top seeds don't move", () => {
+  const crew: Record<number, string> = { 1: "Jogja Rockers", 2: "B", 3: "C", 4: "D", 5: "E", 6: "F", 7: "G", 8: "jogja rockers " };
+  const seeded = [1, 2, 3, 4, 5, 6, 7, 8]; // seed n = entry n
+  const { order, swaps } = separateCrews(seeded, 8, (id) => crew[id]);
+  const pairs = firstRound(order, 8).map((p) => [p.a, p.b]);
+  for (const [a, b] of pairs) assert.notEqual(crew[a!].trim().toLowerCase(), crew[b!].trim().toLowerCase());
+  assert.deepEqual(order.slice(0, 4), [1, 2, 3, 4]);
+  assert.equal(swaps.length, 1);
+  assert.deepEqual([...order].sort(), seeded);
+});
+
+test("crews: no crew, no clash, byes untouched", () => {
+  const { order, swaps } = separateCrews([1, 2, 3, 4, 5], 8, (id) => (id === 1 || id === 2 ? "" : "X"));
+  // 3, 4 and 5 share a crew; seeds 6–8 are byes and must stay empty.
+  assert.equal(order.length, 5);
+  const pairs = firstRound(order, 8);
+  assert.equal(pairs.filter((p) => p.a && p.b).length, 1); // only 4 vs 5 battle; 1–3 get byes
+  assert.ok(swaps.length <= 1);
 });

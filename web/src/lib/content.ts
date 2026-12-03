@@ -486,6 +486,9 @@ export const defaults = {
       "Pay once by QRIS, e-wallet, virtual account or bank transfer (account details placeholder — set them in /admin → Register & RSVP). International dancers: USD 15 via PayPal (address placeholder). Then send the sender name or transaction ID and a screenshot below.",
       "Bayar sekali via QRIS, e-wallet, virtual account atau transfer bank (detail rekening masih placeholder — atur di /admin → Register & RSVP). Dancer internasional: USD 15 via PayPal (alamat placeholder). Lalu kirim nama pengirim atau ID transaksi dan screenshot di bawah.",
     ),
+    // QRIS code shown on the payment step so dancers can scan it without leaving the page. Empty = hidden.
+    qrisImage: "",
+    paymentCheckNote: t("We check payments within 1×24 hours. Your QR pass unlocks as soon as it's confirmed.", "Pembayaran kami cek dalam 1×24 jam. QR pass terbuka begitu dikonfirmasi."),
     spectatorsTag: t("Spectators", "Penonton"),
     rsvpTitle: t("Watch free.", "Nonton gratis."),
     rsvpBody: t("Entry costs nothing. RSVP so we know how many of you are coming, and get a QR pass by email.", "Masuk gratis. RSVP supaya kami tahu berapa yang datang, dan dapatkan QR pass lewat email."),
