@@ -9,6 +9,8 @@ export default async function Dashboard() {
     feeIdr: c.settings.feeIdr,
     feeUsd: c.settings.feeUsd,
     paymentInfo: c.register.paymentInfo,
+    qrisImage: c.register.qrisImage,
+    paymentCheckNote: c.register.paymentCheckNote,
     rsvpOpen: c.settings.rsvpOpen,
     googleLogin: c.settings.googleLogin,
     categories: c.categories.list.map(({ slug, name, day, unit, prize, eligibility }) => ({ slug, name, day, unit, prize, eligibility })),

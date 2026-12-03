@@ -115,7 +115,7 @@ const OVERRIDE: Partial<Record<ContentKey, Group[]>> = {
     { id: "header", title: "Page header", keys: ["kicker", "title", "intro"] },
     { id: "dancers", title: "Dancer steps", keys: ["dancersTag", "steps"] },
     { id: "status", title: "Status box", keys: ["statusLabel", "statusTitle", "statusBody", "statusButton", "statusButtonUrl", "statusNote"] },
-    { id: "payment", title: "Payment details", keys: ["paymentInfo"] },
+    { id: "payment", title: "Payment details", keys: ["paymentInfo", "qrisImage", "paymentCheckNote"] },
     { id: "spectators", title: "Spectators", keys: ["spectatorsTag", "rsvpTitle", "rsvpBody"] },
     { id: "form", title: "RSVP form", keys: ["form"] },
     { id: "meta", title: "Search & sharing", keys: ["meta"] },

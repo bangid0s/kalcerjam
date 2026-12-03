@@ -52,7 +52,7 @@ If the project is ever lost (login fails with a network error and `<ref>.supabas
 1. Create a project in the Supabase dashboard.
 2. SQL Editor → paste all of `supabase/setup.sql` → **Run** (once). It applies every migration and makes `info@mjfird.com` the first super admin.
 3. Authentication → Users → **Add user** `info@mjfird.com` with a password, tick "Auto confirm".
-4. Edge Functions → **Deploy a new function** → name it `kj-admin-users` → paste `supabase/functions/kj-admin-users/index.ts` → Deploy (needed for the Accounts tab).
+4. Edge Functions → **Deploy a new function** → name it `kj-admin-users` → paste `supabase/functions/kj-admin-users/index.ts` → Deploy (needed for the Accounts tab and login QR cards). Do the same for `kj-notify` (emails to dancers; optional, see "Event day" below).
 5. Authentication → URL Configuration: set **Site URL** to the live site and add `https://<site>/dashboard` under Redirect URLs (email-link and Google sign-in).
 6. Put the new Project URL and publishable key in `src/lib/supabase-env.ts` (or as `NEXT_PUBLIC_SUPABASE_URL` / `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` on the host) and redeploy.
 
@@ -105,6 +105,7 @@ Judges work in three steps: **Category → battle list (in running order, with S
 ### Going live checklist
 
 1. Run the migration in the Supabase SQL editor (or `supabase db push`).
+1b. Authentication → Emails → **Magic Link** template: add `{{ .Token }}` (e.g. "Your code: {{ .Token }}") so dancers get the 6-digit sign-in code. Without it the email only has a link, which breaks inside Instagram/TikTok browsers.
 2. Authentication → Sign In / Providers: **allow new sign-ups** (dancers create their own accounts) and keep email enabled. Admin access is still limited by `kj_admins`.
 3. Authentication → URL configuration: add `https://kalcerjam.site/dashboard` (and preview URLs) to redirect URLs.
 4. Optional: enable the Google provider, then switch on **Event settings → Google login** in `/admin`.
@@ -144,3 +145,32 @@ A fourth category format, based on the FDBI FORDA 2025 showcase form, simplified
 - **Result:** the average of the panel's finals. Ties break on Performance, then Choreography. Scores stay crew-only; the public live page and MC screen show the podium (`kj_categories.podium`).
 - Uses the category's judge panel like the other judged formats. Tables: `kj_showcase_scores`; performances are `kj_battles` rows with `kind = 'showcase'`.
 
+### Event day (migration `20261203000000_kalcerjam_event_day.sql`)
+
+Run this migration (or re-run `setup.sql` on a new project). It adds partner invite links, judges' private notes, tie-break battles, the "keep crewmates apart" setting and the sign-in check used by the Ready? tab.
+
+**Registration**
+- Sign-in by **6-digit email code** (needs `{{ .Token }}` in the Magic Link template, see above). Inside Instagram/TikTok/Facebook in-app browsers the page explains how to open the real browser and hides Google sign-in.
+- New accounts get a **welcome screen**: "I want to battle" or "I'm here to watch".
+- WhatsApp number is required; country is a dropdown.
+- 2vs2: the captain shares an **invite link** (WhatsApp or copy). The partner opens it, signs in and joins in one tap (`kj_join_team`). Typing the partner's dancer ID still works.
+- Payment: QRIS image (`/admin` → Register & RSVP → QRIS image), screenshot **or** reference is enough, and a "we check within…" note (`paymentCheckNote`).
+
+**Emails (optional, `kj-notify`)**: deploy `supabase/functions/kj-notify`, then add secrets `RESEND_API_KEY`, `KJ_MAIL_FROM` (a sender on a domain verified in Resend) and optionally `KJ_SITE_URL`. Dancers then get an email when their payment is confirmed or rejected and when they're invited to a team. Without the key nothing breaks; the Payments tab also has a WhatsApp button per dancer.
+
+**Judging**
+- Scores, votes and notes are saved on the phone first and sent when there's signal. Green = all saved, yellow = waiting to send (tap to retry), red = refused by the server (e.g. scores already locked), with Retry / Discard.
+- Judge screen follows the judge's language (EN/ID). **Try a practice round** runs on made-up dancers; nothing is saved.
+- Judges can keep a private note per dancer (team sees them in the prelim ranking; never public). Prelim and showcase screens show the judge's own average / lowest / highest so far.
+
+**Running the show**
+- Heats and showcase slots show **which judges haven't scored yet** by name.
+- Putting a dancer on stage who just battled (or is on stage) in another category asks first. Auto-next skips such battles.
+- A tie on the prelim cut line gets a **tie-break battle**: the panel votes like a bracket battle and the winner takes the last spot. "Lock scores" waits until it's decided.
+- **Keep crewmates apart in round 1** (per category, bracket formats): swaps seeds so dancers from the same crew don't meet in round 1 where possible. Swaps are logged.
+- **Team → ✓ Ready?**: checklist of payment details, pending/unpaid entries, partners, open registration, panel sizes and judges who never signed in.
+
+**Screens**
+- `/screen`: projector mode. Huge on-stage names, up next, a full-screen winner flash, and brackets / 7 to Smoke / podiums rotating between battles. Never shows votes or scores.
+- `/live` and `/screen` read `/api/board` (cached by the CDN for 2 seconds) instead of opening a Realtime connection per viewer, so a full venue won't hit Supabase's connection limits. Crew screens still use Realtime.
+- **★ Accounts → Login QR cards**: printable cards that sign judges and MCs in with one scan. Links work once and expire with the email OTP expiry (1 hour by default), so print them on the morning.

@@ -106,6 +106,6 @@ export function SmokeView({ board, cat }: { board: Board; cat: Category }) {
 
 export function battleTitle(board: Board, b: Battle) {
   const cat = board.cats.find((c) => c.slug === b.category);
-  const what = b.kind === "prelim" ? `Prelims · heat ${b.slot}` : b.kind === "showcase" ? `Showcase · No. ${b.slot}` : b.kind === "smoke" ? `7 to Smoke · exchange ${b.slot}` : roundLabel(cat?.bracket_size ?? 16, b.round);
+  const what = b.kind === "prelim" ? `Prelims · heat ${b.slot}` : b.kind === "showcase" ? `Showcase · No. ${b.slot}` : b.kind === "smoke" ? `7 to Smoke · exchange ${b.slot}` : b.kind === "tiebreak" ? "Prelims · tie-break" : roundLabel(cat?.bracket_size ?? 16, b.round);
   return `${cat?.name ?? b.category} · ${what}`;
 }

@@ -17,8 +17,8 @@ export function Card({ title, aside, children, className = "", dark = false }: {
   );
 }
 
-export function Btn({ children, onClick, kind = "ink", disabled, type = "button", className = "" }: {
-  children: ReactNode; onClick?: () => void; kind?: "ink" | "kj" | "ghost" | "danger"; disabled?: boolean; type?: "button" | "submit"; className?: string;
+export function Btn({ children, onClick, kind = "ink", disabled, type = "button", className = "", title }: {
+  children: ReactNode; onClick?: () => void; kind?: "ink" | "kj" | "ghost" | "danger"; disabled?: boolean; type?: "button" | "submit"; className?: string; title?: string;
 }) {
   const k = {
     ink: "bg-ink text-paper hover:bg-kj hover:text-ink",
@@ -27,7 +27,7 @@ export function Btn({ children, onClick, kind = "ink", disabled, type = "button"
     danger: "bg-stamp text-white hover:bg-ink",
   }[kind];
   return (
-    <button type={type} onClick={onClick} disabled={disabled} className={`rounded-full px-4 py-2 text-sm font-bold transition-colors disabled:cursor-not-allowed disabled:opacity-30 ${k} ${className}`}>
+    <button type={type} onClick={onClick} disabled={disabled} title={title} className={`rounded-full px-4 py-2 text-sm font-bold transition-colors disabled:cursor-not-allowed disabled:opacity-30 ${k} ${className}`}>
       {children}
     </button>
   );

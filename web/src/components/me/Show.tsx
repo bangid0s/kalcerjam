@@ -6,7 +6,7 @@ import { fromPanel } from "@/lib/tournament";
 import { entryName, formatOf, must, panelOf, sb, tallyFor, useLive, FORMATS, type Battle, type Category } from "./data";
 import { battleTitle } from "./boards";
 import {
-  buildBracket, confirmed, decide, COMP_TABLES, lockShowcase, showcaseStanding, startShowcase, shuffle, drawPrelims, extraRound, loadComp, lockPrelims, prelimStanding, putOnStage, readyQueue, smokePool, startSmoke, type CompData,
+  buildBracket, clashWarning, confirmed, decide, missingJudges, okToStage, startTiebreak, COMP_TABLES, lockShowcase, showcaseStanding, startShowcase, shuffle, drawPrelims, extraRound, loadComp, lockPrelims, prelimStanding, putOnStage, readyQueue, smokePool, startSmoke, type CompData,
 } from "./Comp";
 import { Notice, Pill, useAction } from "./ui";
 
@@ -36,7 +36,8 @@ export function Show({ openCategory }: { openCategory: (slug: string) => void })
     const fresh = await loadComp();
     if (fresh.board.battles.some((b) => b.status === "live")) return; // smoke keeps its own exchange live
     const next = readyQueue(fresh, cat)[0];
-    if (next) await putOnStage(next);
+    // Don't auto-call a dancer who just battled in another category: the team decides (and sees the warning).
+    if (next && !clashWarning(fresh, next)) await putOnStage(next);
   };
 
   return (
@@ -47,7 +48,7 @@ export function Show({ openCategory }: { openCategory: (slug: string) => void })
         onExtra={(b) => go(() => extraRound(b))}
         onNextHeat={(b) => go(async () => { await must(sb().from("kj_battles").update({ status: "done" }).eq("id", b.id)); await thenNext(b.category); })}
         onOff={() => go(() => putOnStage(null))}
-        onCall={(b) => go(() => putOnStage(b))} />
+        onCall={(b) => okToStage(d, b) && go(() => putOnStage(b))} />
 
       <section>
         <h2 className="display mb-3 text-3xl">Categories</h2>
@@ -112,6 +113,7 @@ function OnStage({ d, live, busy, autoNext, setAutoNext, onDecide, onExtra, onNe
               );
             })}
           </div>
+          {missingJudges(d, live).length > 0 && <p className="mt-2 text-sm text-gold">Waiting for {missingJudges(d, live).join(", ")}</p>}
           <button disabled={busy} onClick={() => onNextHeat(live)} className="mt-4 h-16 w-full rounded-2xl bg-kj text-lg font-black text-ink disabled:opacity-50">
             {live.kind === "showcase" ? "Performance done → next crew ▶" : "Heat done → next heat ▶"}
           </button>
@@ -175,7 +177,7 @@ function CategoryStep({ d, cat, busy, live, open, act }: {
   const pool = conf.filter((e) => !e.invited).length;
   const mine = d.board.battles.filter((b) => b.category === cat.slug);
   const queue = readyQueue(d, cat.slug);
-  const call = () => act(() => putOnStage(queue[0]));
+  const call = () => okToStage(d, queue[0]) && act(() => putOnStage(queue[0]));
   const isLiveHere = live?.category === cat.slug;
 
   let status = "";
@@ -199,15 +201,22 @@ function CategoryStep({ d, cat, busy, live, open, act }: {
       ? { label: `Start prelims (${pool} dancers)`, onClick: () => confirm(`Draw random prelim heats for ${pool} dancers in ${cat.name}?`) && act(() => drawPrelims(d, cat), "Heats drawn. Tap Call next heat.") }
       : { label: "Waiting for dancers", onClick: () => {}, disabled: true };
   } else if (cat.phase === "prelims") {
-    const { heats, missing, cut, cutTie, ranked } = prelimStanding(d, cat);
+    const { heats, missing, cut, tiebreak, openTiebreak, ranked } = prelimStanding(d, cat);
     const done = heats.filter((h) => h.status === "done").length;
-    status = `Heats ${done}/${heats.length} · ${ranked.length - missing}/${ranked.length} fully scored`;
+    const name = (id: number) => entryName(d.board, id);
+    status = `Heats ${done}/${heats.length} · ${ranked.length - missing}/${ranked.length} fully scored${openTiebreak ? " · tie-break to battle" : ""}`;
     primary = queue.length
-      ? { label: isLiveHere ? "Heat on stage" : "Call next heat", onClick: call, disabled: isLiveHere }
+      ? { label: isLiveHere ? (live?.kind === "tiebreak" ? "Tie-break on stage" : "Heat on stage") : queue[0].kind === "tiebreak" ? "Call tie-break battle" : "Call next heat", onClick: call, disabled: isLiveHere }
+      : openTiebreak ? { label: "Tie-break on stage", onClick: () => {}, disabled: true }
+      : tiebreak && !missing ? {
+          label: `Tie-break: ${name(tiebreak[0])} vs ${name(tiebreak[1])}`,
+          onClick: () => confirm(`${name(tiebreak[0])} and ${name(tiebreak[1])} are level on the cut line for ${cat.name}. Add a tie-break battle? The judges vote and the winner takes the last spot.`)
+            && act(() => startTiebreak(cat, tiebreak), "Tie-break added. Call it on stage."),
+        }
       : {
           label: `Lock scores → build Top ${Math.min(cut, ranked.length)}`,
           onClick: () => {
-            const warn = [missing ? `${missing} dancer(s) are missing scores from some judges.` : "", cutTie ? "There's a tie on the cut line (lower entry goes through)." : ""].filter(Boolean).join(" ");
+            const warn = [missing ? `${missing} dancer(s) are missing scores from some judges.` : "", tiebreak ? `${name(tiebreak[0])} and ${name(tiebreak[1])} are level on the cut line (${name(tiebreak[0])} goes through on entry order).` : ""].filter(Boolean).join(" ");
             if (confirm(`${warn ? warn + "\n\n" : ""}Lock prelim scores for ${cat.name}? Judges can't change them afterwards.`)) act(() => lockPrelims(d, cat), "Bracket built.");
           },
         };
