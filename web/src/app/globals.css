@@ -15,12 +15,15 @@
 }
 
 html { scroll-behavior: smooth; }
-body {
-  background: var(--color-paper);
-  color: var(--color-ink);
-  font-family: var(--font-sans);
-  line-height: 1.55;
-  overflow-x: hidden;
+/* In the base layer so a layout's own bg-* / text-* classes on <body> win (e.g. the dark /screen). */
+@layer base {
+  body {
+    background: var(--color-paper);
+    color: var(--color-ink);
+    font-family: var(--font-sans);
+    line-height: 1.55;
+    overflow-x: hidden;
+  }
 }
 
 ::selection { background: var(--color-kj); color: var(--color-ink); }
@@ -60,6 +63,14 @@ body {
 /* ── /admin ─────────────────────────────────────────────────────────────── */
 @keyframes kj-pop { from { opacity: 0; transform: translateY(6px) scale(.98); } to { opacity: 1; transform: none; } }
 .kj-pop { animation: kj-pop .16s ease-out; }
+
+/* /screen: names slide in when a new battle goes on stage; the winner card punches in. */
+@keyframes kj-in-left { from { opacity: 0; transform: translateX(-6vw); } to { opacity: 1; transform: none; } }
+@keyframes kj-in-right { from { opacity: 0; transform: translateX(6vw); } to { opacity: 1; transform: none; } }
+@keyframes kj-slam { 0% { opacity: 0; transform: scale(1.25); } 60% { opacity: 1; transform: scale(.97); } 100% { transform: none; } }
+.kj-in-left { animation: kj-in-left .5s cubic-bezier(.2, .8, .2, 1) both; }
+.kj-in-right { animation: kj-in-right .5s cubic-bezier(.2, .8, .2, 1) .08s both; }
+.kj-slam { animation: kj-slam .45s cubic-bezier(.2, .8, .2, 1) both; }
 .kj-grow { field-sizing: content; min-height: 4.5rem; max-height: 24rem; }
 /* Edited-but-unsaved field: a lime bar in the card's gutter */
 .kj-changed { position: relative; }

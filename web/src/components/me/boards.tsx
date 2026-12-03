@@ -66,7 +66,7 @@ export function BracketView({ board, cat }: { board: Board; cat: Category }) {
 }
 
 /** 7 to Smoke board: holder of the floor, the line and points out of the target. */
-export function SmokeView({ board, cat }: { board: Board; cat: Category }) {
+export function SmokeView({ board, cat, dark = false }: { board: Board; cat: Category; dark?: boolean }) {
   const s = board.smoke.get(cat.slug);
   const target = cat.smoke_target;
   if (!s) return null;
@@ -74,26 +74,26 @@ export function SmokeView({ board, cat }: { board: Board; cat: Category }) {
   const live = board.battles.find((b) => b.category === cat.slug && b.kind === "smoke" && b.status === "live");
   const onFloor = new Set(live ? dancersOf(live) : []);
   return (
-    <div className="paper p-4 md:p-6">
+    <div className={dark ? "rounded-2xl bg-ink-2 p-4 text-paper md:p-6" : "paper p-4 md:p-6"}>
       <div className="mb-4 flex items-end justify-between gap-3">
         <p className="display text-3xl">{cat.name}</p>
         <p className="label">Race to {target}</p>
       </div>
       {s.champion && <p className="mb-3 rounded-md bg-gold px-3 py-2 font-bold">👑 {entryName(board, s.champion)}</p>}
-      <ol className="border-b border-ink/20">
+      <ol className={`border-b ${dark ? "border-paper/15" : "border-ink/20"}`}>
         {order.map((id) => {
           const p = s.points[String(id)] ?? 0;
           const hot = onFloor.has(id);
           return (
-            <li key={id} className={`grid grid-cols-[1fr_auto] items-center gap-3 border-t border-ink/20 px-2 py-2 ${hot ? "bg-ink text-paper" : ""}`}>
+            <li key={id} className={`grid grid-cols-[1fr_auto] items-center gap-3 border-t px-2 py-2 ${dark ? "border-paper/15" : "border-ink/20"} ${hot ? (dark ? "bg-paper text-ink" : "bg-ink text-paper") : ""}`}>
               <span className="flex items-center gap-2 truncate font-bold">
                 {hot && <span className="label bg-kj px-1.5 text-[.65rem] text-ink">On floor</span>}
-                {id === s.on_floor && !hot && <span className="label bg-ink/10 px-1.5 text-[.65rem]">Holds floor</span>}
+                {id === s.on_floor && !hot && <span className={`label px-1.5 text-[.65rem] ${dark ? "bg-paper/15" : "bg-ink/10"}`}>Holds floor</span>}
                 {entryName(board, id)}
               </span>
               <span className="flex gap-1" aria-label={`${p} of ${target} points`}>
                 {Array.from({ length: target }, (_, b) => (
-                  <span key={b} className={`h-4 w-4 border sm:h-5 sm:w-5 ${hot ? "border-paper" : "border-ink"} ${b < p ? (b === target - 1 ? "bg-gold" : "bg-kj") : b === target - 1 ? "bg-gold/25" : ""}`} />
+                  <span key={b} className={`h-4 w-4 border sm:h-5 sm:w-5 ${hot !== dark ? "border-paper" : "border-ink"} ${b < p ? (b === target - 1 ? "bg-gold" : "bg-kj") : b === target - 1 ? "bg-gold/25" : ""}`} />
                 ))}
               </span>
             </li>
