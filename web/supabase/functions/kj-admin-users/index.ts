@@ -6,6 +6,7 @@
 // POST { action: "create", email, password, name?, role?, admin? }
 // POST { action: "update", id, email?, password?, name?, role?, admin?, super?, banned? }
 // POST { action: "delete", id }
+// POST { action: "login_links", ids, redirect_to }   one-tap sign-in links for judge / MC accounts (QR cards)
 import { createClient } from "npm:@supabase/supabase-js@2.49.4";
 
 const ROLES = ["spectator", "participant", "judge", "mc", "team"];
@@ -157,6 +158,31 @@ Deno.serve(async (req) => {
         if (error) throw error;
         await db.from("kj_log").insert({ actor: me.email, action: "account.delete", detail: { email } });
         return reply({ ok: true });
+      }
+
+      case "login_links": {
+        // Sign-in links for printed QR cards. Judges and MCs only (never admins), and each link works once
+        // and expires after the project's email OTP expiry (Auth settings, 1 hour by default).
+        const ids = Array.isArray(body.ids) ? body.ids.map(String).slice(0, 50) : [];
+        const redirectTo = String(body.redirect_to ?? "");
+        if (!/^https:\/\/|^http:\/\/localhost(:\d+)?\//.test(redirectTo)) return fail("Bad redirect");
+        const [{ data: profs }, { data: admins }] = await Promise.all([
+          db.from("kj_profiles").select("id,role,email").in("id", ids),
+          db.from("kj_admins").select("email"),
+        ]);
+        const adminEmails = new Set((admins ?? []).map((a) => a.email));
+        const out: { id: string; email: string; link: string }[] = [];
+        for (const p of profs ?? []) {
+          if (p.role !== "judge" && p.role !== "mc") continue;
+          const { data: u } = await db.auth.admin.getUserById(p.id);
+          const email = (u?.user?.email ?? "").toLowerCase();
+          if (!email || adminEmails.has(email)) continue;
+          const { data, error } = await db.auth.admin.generateLink({ type: "magiclink", email, options: { redirectTo } });
+          if (error) throw error;
+          out.push({ id: p.id, email, link: data.properties.action_link });
+        }
+        await db.from("kj_log").insert({ actor: me.email, action: "account.login_links", detail: { count: out.length } });
+        return reply({ links: out });
       }
 
       default:

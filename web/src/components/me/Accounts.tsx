@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
+import QRCode from "qrcode";
 import { errMsg, sb, type Role } from "./data";
 import { Btn, Field, Notice, Pill, Stat, inputCls, useAction } from "./ui";
 import { JudgeCategoryPicker, loadJudgeSetup, setJudge, type JudgeSetup } from "./Panels";
@@ -76,6 +77,7 @@ export function Accounts() {
 
       <div className="flex flex-wrap items-center gap-2">
         <Btn kind="kj" onClick={() => setCreating(true)} className="!py-3 !text-base">+ New account</Btn>
+        <LoginCards rows={rows} />
         <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search email, name or dancer ID" className={`${inputCls} max-w-sm flex-1`} />
       </div>
       <div className="-mx-4 flex gap-1 overflow-x-auto px-4">
@@ -257,5 +259,46 @@ function EditDialog({ setup, acc, isMe, onClose, onDone }: { setup: JudgeSetup; 
         {!isMe && <button type="button" onClick={remove} disabled={busy} className="w-full rounded-full py-3 font-bold text-stamp hover:bg-stamp hover:text-white">Delete account</button>}
       </form>
     </Dialog>
+  );
+}
+
+const escHtml = (v: string) => v.replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]!);
+
+/** Printable sign-in QR cards for judges and MCs: they scan the card and are signed in on their own phone.
+ *  Each link works once and expires (the project's email OTP expiry, 1 hour by default), so print them on the morning. */
+function LoginCards({ rows }: { rows: Account[] }) {
+  const crew = rows.filter((a) => (a.role === "judge" || a.role === "mc") && !a.admin && !a.banned);
+  const { busy, run, note } = useAction();
+  if (!crew.length) return null;
+  const make = () => {
+    // Open the window first (inside the click), so pop-up blockers allow it.
+    const w = window.open("", "_blank");
+    if (!w) { alert("Allow pop-ups for this site to print the cards."); return; }
+    w.document.write("<p style='font-family:system-ui;padding:2rem'>Making cards…</p>");
+    run(async () => {
+      try {
+        const { links } = await call<{ links: { id: string; email: string; link: string }[] }>({ action: "login_links", ids: crew.map((a) => a.id), redirect_to: `${location.origin}/dashboard` });
+        const cards = await Promise.all(links.map(async (l) => {
+          const a = crew.find((x) => x.id === l.id)!;
+          const img = await QRCode.toDataURL(l.link, { margin: 1, width: 440, errorCorrectionLevel: "M" });
+          return `<div class="card"><img src="${img}" alt=""><div><p class="role">${a.role === "mc" ? "MC" : "Judge"}</p><p class="name">${escHtml(a.stage_name || a.name || a.email)}</p><p class="mail">${escHtml(a.email)}</p><p class="how">Scan with your phone camera to sign in. Works once, expires in about an hour.</p></div></div>`;
+        }));
+        const made = new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+        w.document.open();
+        w.document.write(`<!doctype html><html><head><title>Kalcer Jam · login cards</title><style>
+          body{font-family:system-ui,sans-serif;margin:1.5rem;color:#111}h1{font-size:1.2rem;margin:0 0 .25rem}.top{margin-bottom:1rem}.top p{margin:0;color:#555}
+          .grid{display:grid;grid-template-columns:repeat(2,1fr);gap:12px}.card{display:flex;gap:14px;align-items:center;border:2px dashed #999;border-radius:12px;padding:12px;break-inside:avoid}
+          .card img{width:150px;height:150px}.role{margin:0;font-size:.75rem;font-weight:800;text-transform:uppercase;letter-spacing:.08em}.name{margin:.1rem 0;font-size:1.3rem;font-weight:800}
+          .mail{margin:0;font-size:.8rem;color:#555}.how{margin:.5rem 0 0;font-size:.8rem}@media print{.top button{display:none}}
+        </style></head><body><div class="top"><h1>Kalcer Jam · sign-in cards</h1><p>Made at ${made}. Each card works once and expires in about an hour. Cut along the dashed lines; hand each card to its owner only.</p><button onclick="print()">Print</button></div><div class="grid">${cards.join("")}</div></body></html>`);
+        w.document.close();
+      } catch (e) { w.close(); throw e; }
+    }, "Cards ready in the new tab.");
+  };
+  return (
+    <span className="flex flex-col">
+      <Btn kind="ghost" disabled={busy} onClick={make} className="!py-3 !text-base">🔑 Login QR cards ({crew.length})</Btn>
+      {note}
+    </span>
   );
 }
