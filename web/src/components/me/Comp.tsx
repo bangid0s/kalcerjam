@@ -5,7 +5,7 @@ import {
   applyTiebreaks, bracketSizeFor, cutTiebreak, firstRound, nextSlot, prelimPairs, propagate, rankPrelims, roundCount, roundLabel, separateCrews,
   fromPanel, rankShowcase, smokeApply, smokeBattle, smokeLeaders, smokeStart, type Pairing, type Smoke,
 } from "@/lib/tournament";
-import { dancersOf, entryName, errMsg, formatOf, matchup, loadBoard, must, needsPanel, panelOf, runOrder, sb, tallyFor, useLive, FORMATS, PHASES, SHOWCASE_LABELS, type Battle, type Board, type Category, type Entry, type NoteRow, type Payment, type ScoreRow, type ShowcaseRow, type Vote } from "./data";
+import { dancersOf, entryName, errMsg, formatOf, judgesDecide, matchup, loadBoard, must, needsPanel, panelOf, runOrder, sb, tallyFor, useLive, FORMATS, PHASES, SHOWCASE_LABELS, type Battle, type Board, type Category, type DecideBy, type Entry, type NoteRow, type Payment, type ScoreRow, type ShowcaseRow, type Vote } from "./data";
 import { BracketView, SmokeView } from "./boards";
 import { Btn, Card, Notice, Pill, useAction } from "./ui";
 import { Categories } from "./Categories";
@@ -192,6 +192,9 @@ function CategoryPanel({ d, cat, isAdmin, reload }: { d: CompData; cat: Category
               onClick={() => setCat({ separate_crews: !cat.separate_crews })}
               hint="When the bracket is drawn, dancers from the same crew won't meet in the first round if a swap can avoid it." />
           )}
+          {(formatOf(cat) === "bracket" || formatOf(cat) === "prelims_bracket") && (
+            <DecideBySetting cat={cat} disabled={busy} onChange={(v) => setCat({ decide_by: v })} />
+          )}
           {formatOf(cat) === "showcase" ? null : cat.smoke ? (
             <NumberSetting label="Points to win" value={cat.smoke_target} min={1} max={20} disabled={busy || cat.phase === "smoke"} onSave={(v) => setCat({ smoke_target: v })} />
           ) : (
@@ -234,9 +237,32 @@ function CategoryPanel({ d, cat, isAdmin, reload }: { d: CompData; cat: Category
       </Card>
 
       {cat.phase === "prelims" && <Prelims d={d} cat={cat} reload={reload} />}
+      {formatOf(cat) === "prelims_bracket" && (cat.phase === "bracket" || cat.phase === "finished") && <PrelimRecap d={d} cat={cat} />}
       {(cat.phase === "bracket" || (cat.phase === "finished" && !cat.smoke && formatOf(cat) !== "showcase")) && <BracketRun d={d} cat={cat} reload={reload} />}
       {(cat.phase === "showcase" || (cat.phase === "finished" && formatOf(cat) === "showcase")) && <ShowcaseRun d={d} cat={cat} reload={reload} />}
       {(cat.phase === "smoke" || (cat.phase === "finished" && cat.smoke)) && <SmokeRun d={d} cat={cat} reload={reload} />}
+    </div>
+  );
+}
+
+/** Who confirms a knockout result: the team (judges only vote) or the judges' majority by itself. */
+function DecideBySetting({ cat, disabled, onChange }: { cat: Category; disabled?: boolean; onChange: (v: DecideBy) => void }) {
+  const cur: DecideBy = cat.decide_by ?? "team";
+  const opts: [DecideBy, string, string][] = [
+    ["team", "Team confirms", "Judges vote; the team taps to confirm the winner and calls the next battle. Safest when the stage needs a human (MC timing, walkovers)."],
+    ["judges", "Judges decide", "The winner is confirmed the moment the panel has a majority. A split starts an extra round by itself, and the next battle goes on stage by itself. The team can still undo or override."],
+  ];
+  return (
+    <div className="sm:col-span-2">
+      <span className="font-semibold">Knockout results</span>
+      <div className="mt-1 inline-flex rounded-full border-2 border-ink p-0.5" role="radiogroup" aria-label="Who confirms knockout results">
+        {opts.map(([v, label, hint]) => (
+          <button key={v} role="radio" aria-checked={cur === v} title={hint} disabled={disabled}
+            onClick={() => cur !== v && confirm(`${label}\n\n${hint}\n\nSwitch ${cat.name} to this?`) && onChange(v)}
+            className={`rounded-full px-3 py-1 text-sm font-bold disabled:opacity-40 ${cur === v ? "bg-ink text-paper" : "hover:bg-ink/10"}`}>{label}</button>
+        ))}
+      </div>
+      <p className="mt-1 text-xs text-ink/55">{opts.find(([v]) => v === cur)![2]}</p>
     </div>
   );
 }
@@ -353,6 +379,66 @@ function Prelims({ d, cat, reload }: { d: CompData; cat: Category; reload: () =>
   );
 }
 
+/** After the bracket is built: the locked prelim scores stay visible to the crew for the recap. */
+function PrelimRecap({ d, cat }: { d: CompData; cat: Category }) {
+  const { ranked, cut, panel, heats } = prelimStanding(d, cat);
+  const seats = panelOf(d.board, cat.slug);
+  const judges = d.judges.filter((j) => seats.includes(j.id));
+  const per = (entry: number, judge: string) => d.scores.find((s) => s.entry_id === entry && s.judge_id === judge);
+  const heatOf = (entry: number) => heats.find((h) => dancersOf(h).includes(entry))?.slot;
+  const notesFor = (id: number) => d.notes.filter((n) => n.entry_id === id && n.note.trim());
+  const seed = (id: number) => d.entries.find((e) => e.id === id)?.seed ?? null;
+  if (!ranked.length) return null;
+
+  const csv = () => {
+    const head = ["Rank", "Dancer", "Heat", "Seed", ...judges.flatMap((j) => [`${judgeName(j)} Mind`, `${judgeName(j)} Body`, `${judgeName(j)} Soul`]), "Mind", "Body", "Soul", "Total", "Judges"];
+    const rows = ranked.map((r) => [r.rank, entryName(d.board, r.entry), heatOf(r.entry) ?? "", seed(r.entry) ?? "",
+      ...judges.flatMap((j): (string | number)[] => { const s = per(r.entry, j.id); return s ? [s.mind, s.body, s.soul] : ["", "", ""]; }),
+      r.mind, r.body, r.soul, r.total, `${r.judges}/${panel}`]);
+    const text = [head, ...rows].map((row) => row.map((v) => `"${String(v).replace(/"/g, '""')}"`).join(",")).join("\n");
+    const a = document.createElement("a");
+    a.href = URL.createObjectURL(new Blob(["\ufeff" + text], { type: "text/csv" }));
+    a.download = `kalcerjam-prelims-${cat.slug}.csv`;
+    a.click();
+    URL.revokeObjectURL(a.href);
+  };
+
+  return (
+    <Card title="Prelim scores (recap)" aside={<span className="text-sm text-ink/60">Locked · crew only, never public</span>}>
+      <details>
+        <summary className="cursor-pointer text-sm font-bold">Show the full prelim ranking ({ranked.length} dancers, top {Math.min(cut, ranked.length)} went through)</summary>
+        <div className="mt-3 overflow-x-auto">
+          <table className="w-full text-left text-sm">
+            <thead className="text-ink/55">
+              <tr>
+                <th className="py-1 pr-2">#</th><th className="pr-2">Dancer</th><th className="pr-2">Heat</th><th className="pr-2">Seed</th>
+                {judges.map((j) => <th key={j.id} className="pr-2" title="Mind / Body / Soul">{judgeName(j)}</th>)}
+                <th className="pr-2">Mind</th><th className="pr-2">Body</th><th className="pr-2">Soul</th><th className="pr-2">Total</th><th>Notes</th>
+              </tr>
+            </thead>
+            <tbody>
+              {ranked.map((r, i) => (
+                <tr key={r.entry} className={`border-t border-ink/10 ${i < cut ? "bg-kj/30" : ""} ${i === cut - 1 ? "border-b-4 border-b-ink" : ""}`}>
+                  <td className="py-1.5 pr-2 font-bold">{r.rank}</td>
+                  <td className="pr-2 font-semibold">{entryName(d.board, r.entry)}</td>
+                  <td className="pr-2">{heatOf(r.entry) ?? "—"}</td>
+                  <td className="pr-2">{seed(r.entry) ? `#${seed(r.entry)}` : "—"}</td>
+                  {judges.map((j) => { const s = per(r.entry, j.id); return <td key={j.id} className="whitespace-nowrap pr-2 text-ink/70">{s ? `${s.mind} / ${s.body} / ${s.soul}` : "—"}</td>; })}
+                  <td className="pr-2">{r.mind}</td><td className="pr-2">{r.body}</td><td className="pr-2">{r.soul}</td>
+                  <td className="pr-2 font-bold">{r.total}</td>
+                  <td className="max-w-56 text-xs text-ink/70">{notesFor(r.entry).map((n) => <span key={n.judge_id} className="block"><b>{judgeName(d.judges.find((j) => j.id === n.judge_id) ?? { id: n.judge_id, name: "", stage_name: "Judge", email: null })}:</b> {n.note}</span>)}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+        <p className="mt-3 text-sm text-ink/60">Per judge: Mind / Body / Soul. Highlighted rows went into the bracket. Scores from judges no longer on the panel aren&apos;t counted.</p>
+        <div className="mt-3"><Btn kind="ghost" onClick={csv}>Download CSV</Btn></div>
+      </details>
+    </Card>
+  );
+}
+
 // ---------------- Bracket ----------------
 
 const toPairing = (b: Battle): Pairing => ({ round: b.round, slot: b.slot, a: b.a_entry, b: b.b_entry, winner: b.winner_entry });
@@ -458,6 +544,9 @@ function BattleRow({ d, b, busy, onStage, decide, extra, noWalkover = false }: {
           {ready && !b.winner_entry && b.status !== "live" && <Btn kind="ghost" disabled={busy} onClick={onStage}>On stage</Btn>}
         </span>
       </div>
+      {ready && !b.winner_entry && judgesDecide(d.board.cats.find((c) => c.slug === b.category)) && (
+        <p className="mt-1 text-xs text-ink/55">Judges decide: confirmed by itself on a majority. The buttons below override.</p>
+      )}
       {ready && !b.winner_entry && (
         <div className="mt-2 flex flex-wrap gap-1.5">
           <Btn kind={t.result === "a" ? "kj" : "ink"} disabled={busy} onClick={() => decide(b.a_entry)}>{name(b.a_entry)} wins</Btn>

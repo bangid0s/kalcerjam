@@ -170,6 +170,18 @@ Run this migration (or re-run `setup.sql` on a new project). It adds partner inv
 - **Keep crewmates apart in round 1** (per category, bracket formats): swaps seeds so dancers from the same crew don't meet in round 1 where possible. Swaps are logged.
 - **Team → ✓ Ready?**: checklist of payment details, pending/unpaid entries, partners, open registration, panel sizes and judges who never signed in.
 
+### Judges decide, prelim recap & screen control (migration `20261205000000_kalcerjam_judges_decide_and_screen.sql`)
+
+Run this migration (or re-run `setup.sql` on a new project).
+
+**Who confirms a knockout result** (per category, bracket formats: Competition → category → *Knockout results*):
+- **Team confirms** (default): judges vote, the team taps the winner in Run show and calls the next battle.
+- **Judges decide**: a database trigger on `kj_votes` confirms the winner the moment the panel has a majority, moves them into the next round, starts an extra round by itself on a split (everyone voted, no majority) and puts the next battle of that category on stage. Tie-breaks are decided the same way (the team still locks prelims). The team can still undo, override or call a walkover. Logged as `battle.auto_decide` / `battle.auto_extra`.
+
+**Prelim recap:** after the bracket is built, the category screen keeps a *Prelim scores (recap)* card: full ranking, each judge's Mind / Body / Soul, heat, seed, judges' notes and a CSV download. Crew only.
+
+**Big screen control** (Run show → *Big screen*, saved in `kj_screen`): pick which categories the projector shows (none picked = all), what it shows (Auto, Stage only, Board only, Logo) and a light or dark background. Light is the default because it stays readable on weak projectors. `/screen?theme=dark` overrides the theme on one screen. "Board only" also shows the prelim heats / showcase running order (who dances when, never scores).
+
 **Screens**
 - `/screen`: projector mode. Huge on-stage names, up next, a full-screen winner flash, and brackets / 7 to Smoke / podiums rotating between battles. Never shows votes or scores.
 - `/live` and `/screen` read `/api/board` (cached by the CDN for 2 seconds) instead of opening a Realtime connection per viewer, so a full venue won't hit Supabase's connection limits. Crew screens still use Realtime.

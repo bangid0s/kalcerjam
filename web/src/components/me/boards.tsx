@@ -6,15 +6,15 @@ import { dancersOf, entryName, isThreeWay, type Battle, type Board, type Categor
 const PLACES = ["1st", "2nd", "3rd"];
 
 /** Showcase results for the public: the podium only, never scores. */
-export function PodiumView({ board, cat }: { board: Board; cat: Category }) {
+export function PodiumView({ board, cat, light = false }: { board: Board; cat: Category; light?: boolean }) {
   const podium = cat.podium ?? [];
   if (!podium.length) return null;
   return (
-    <div className="rounded-2xl bg-ink-2 p-4 text-paper md:p-6">
+    <div className={`rounded-2xl p-4 md:p-6 ${light ? "bg-paper text-ink" : "bg-ink-2 text-paper"}`}>
       <p className="display mb-4 text-3xl">{cat.name}</p>
       <ol className="grid gap-2 sm:grid-cols-3">
         {podium.map((id, i) => (
-          <li key={id} className={`rounded-xl p-4 ${i === 0 ? "bg-gold text-ink" : "bg-ink text-paper"}`}>
+          <li key={id} className={`rounded-xl p-4 ${i === 0 ? "bg-gold text-ink" : light ? "border-2 border-ink bg-white text-ink" : "bg-ink text-paper"}`}>
             <span className="label block text-xs opacity-70">{i === 0 ? "👑 " : ""}{PLACES[i]}</span>
             <span className="display block break-words text-2xl">{entryName(board, id)}</span>
           </li>
@@ -25,29 +25,29 @@ export function PodiumView({ board, cat }: { board: Board; cat: Category }) {
 }
 
 /** Bracket for one category from live data. Winners only — no scores or votes. */
-export function BracketView({ board, cat }: { board: Board; cat: Category }) {
+export function BracketView({ board, cat, light = false }: { board: Board; cat: Category; light?: boolean }) {
   const size = cat.bracket_size;
   const rounds = Array.from({ length: roundCount(size) }, (_, i) => i + 1);
   const byKey = new Map(board.battles.filter((b) => b.category === cat.slug && b.kind === "bracket").map((b) => [`${b.round}:${b.slot}`, b]));
   const seed = (id: number | null) => (id ? board.entries.get(id)?.seed : null);
   return (
-    <div className="rounded-2xl bg-ink-2 p-4 text-paper md:p-6">
+    <div className={`rounded-2xl p-4 md:p-6 ${light ? "bg-paper text-ink" : "bg-ink-2 text-paper"}`}>
       <p className="display mb-5 text-3xl">{cat.name}</p>
       <div className="-mx-4 overflow-x-auto px-4 pb-2">
         <div className="grid gap-4" style={{ gridTemplateColumns: `repeat(${rounds.length}, minmax(10rem, 1fr))`, minWidth: rounds.length * 180 }}>
           {rounds.map((r) => (
             <div key={r} className="flex flex-col">
-              <p className="label mb-2 text-paper/50">{roundLabel(size, r)}</p>
+              <p className={`label mb-2 ${light ? "text-ink/60" : "text-paper/50"}`}>{roundLabel(size, r)}</p>
               <div className="flex flex-1 flex-col justify-around gap-2">
                 {Array.from({ length: size / 2 ** r }, (_, s) => {
                   const m = byKey.get(`${r}:${s}`);
                   return (
-                    <div key={s} className={`border-l-2 ${m?.status === "live" ? "border-stamp" : m?.winner_entry ? "border-kj" : "border-paper/20"} bg-ink`}>
+                    <div key={s} className={`border-l-4 ${m?.status === "live" ? "border-stamp" : m?.winner_entry ? (light ? "border-ink" : "border-kj") : light ? "border-ink/25" : "border-paper/20"} ${light ? "bg-white shadow-sm" : "bg-ink"}`}>
                       {[m?.a_entry ?? null, m?.b_entry ?? null].map((id, si) => {
                         const won = m?.winner_entry && m.winner_entry === id;
                         const lost = m?.winner_entry && id && m.winner_entry !== id;
                         return (
-                          <div key={si} className={`flex items-center justify-between gap-2 px-2 py-1.5 text-sm ${si === 0 ? "border-b border-paper/10" : ""} ${won ? "bg-kj font-bold text-ink" : lost ? "text-paper/40 line-through" : "text-paper"}`}>
+                          <div key={si} className={`flex items-center justify-between gap-2 px-2 py-1.5 text-sm ${si === 0 ? (light ? "border-b border-ink/10" : "border-b border-paper/10") : ""} ${won ? "bg-kj font-bold text-ink" : lost ? (light ? "text-ink/40 line-through" : "text-paper/40 line-through") : light ? "font-semibold text-ink" : "text-paper"}`}>
                             <span className="truncate">{id ? entryName(board, id) : m?.winner_entry && r === 1 ? "bye" : "TBA"}</span>
                             {seed(id) ? <span className="label text-[.6rem] opacity-60">#{seed(id)}</span> : null}
                           </div>
@@ -99,6 +99,33 @@ export function SmokeView({ board, cat, dark = false }: { board: Board; cat: Cat
             </li>
           );
         })}
+      </ol>
+    </div>
+  );
+}
+
+/** Prelim heats or a showcase running order, for the big screen: who dances when. Never scores. */
+export function LineupView({ board, cat, light = false }: { board: Board; cat: Category; light?: boolean }) {
+  const kinds = cat.phase === "showcase" || cat.format === "showcase" ? ["showcase"] : ["prelim", "tiebreak"];
+  const list = board.battles.filter((b) => b.category === cat.slug && kinds.includes(b.kind))
+    .sort((x, y) => (x.kind === y.kind ? 0 : x.kind === "tiebreak" ? 1 : -1) || x.slot - y.slot);
+  if (!list.length) return null;
+  const cols = list.length > 16 ? 3 : list.length > 6 ? 2 : 1;
+  const what = (b: Battle) => (b.kind === "showcase" ? `No. ${b.slot}` : b.kind === "tiebreak" ? "Tie-break" : `Heat ${b.slot}`);
+  return (
+    <div className={`rounded-2xl p-4 md:p-6 ${light ? "bg-paper text-ink" : "bg-ink-2 text-paper"}`}>
+      <div className="mb-4 flex items-end justify-between gap-3">
+        <p className="display text-3xl">{cat.name}</p>
+        <p className="label">{kinds[0] === "showcase" ? "Running order" : "Prelim heats"}</p>
+      </div>
+      <ol className="grid gap-x-4 gap-y-1" style={{ gridTemplateColumns: `repeat(${cols}, minmax(0, 1fr))` }}>
+        {list.map((b) => (
+          <li key={b.id} className={`flex items-center gap-2 rounded px-2 py-1 text-sm ${b.status === "live" ? "bg-stamp font-bold text-white" : b.status === "done" ? (light ? "text-ink/40" : "text-paper/40") : light ? "bg-white" : "bg-ink"}`}>
+            <span className="w-16 shrink-0 text-xs font-bold opacity-70">{what(b)}</span>
+            <span className="truncate font-semibold">{dancersOf(b).map((id) => entryName(board, id)).join(" vs ")}</span>
+            <span className="ml-auto shrink-0 text-xs font-bold">{b.status === "live" ? "LIVE" : b.status === "done" ? "✓" : ""}</span>
+          </li>
+        ))}
       </ol>
     </div>
   );

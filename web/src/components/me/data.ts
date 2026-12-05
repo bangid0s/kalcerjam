@@ -22,7 +22,12 @@ export type Category = {
   age_ref_date: string; results_published: boolean; podium?: number[];
   /** Keep dancers from the same crew apart in the first bracket round. */
   separate_crews?: boolean;
+  /** Who confirms knockout results: the team after the votes (default), or the panel majority by itself. */
+  decide_by?: DecideBy;
 };
+export type DecideBy = "team" | "judges";
+/** Judges' majority confirms bracket / tie-break results by itself (needs the judges-decide migration). */
+export const judgesDecide = (c: Category | undefined) => c?.decide_by === "judges";
 export type Entry = {
   id: number; category: string; dancer_id: string | null; partner_id: string | null; partner_status: "pending" | "accepted" | "declined" | null;
   guest_name: string | null; invited: boolean; team_name: string; seed: number | null; status: "active" | "withdrawn" | "disqualified"; created_at: string;
