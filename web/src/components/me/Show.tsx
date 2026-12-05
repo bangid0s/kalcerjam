@@ -3,12 +3,13 @@
 import { useState } from "react";
 import { roundLabel } from "@/lib/tournament";
 import { fromPanel } from "@/lib/tournament";
-import { dancersOf, entryName, formatOf, matchup, must, panelOf, sb, tallyFor, useLive, FORMATS, type Battle, type Category } from "./data";
+import { dancersOf, entryName, formatOf, judgesDecide, matchup, must, panelOf, sb, tallyFor, useLive, FORMATS, type Battle, type Category } from "./data";
 import { battleTitle } from "./boards";
 import {
   buildBracket, clashWarning, confirmed, decide, missingJudges, okToStage, startTiebreak, COMP_TABLES, lockShowcase, showcaseStanding, startShowcase, shuffle, drawPrelims, extraRound, loadComp, lockPrelims, prelimStanding, putOnStage, readyQueue, smokePool, startSmoke, type CompData,
 } from "./Comp";
 import { Notice, Pill, useAction } from "./ui";
+import { ScreenControl } from "./ScreenControl";
 
 /** Where a category is on its own format's steps (7 to Smoke and bracket-only have no prelims step). */
 function stepOf(c: Category) {
@@ -49,6 +50,8 @@ export function Show({ openCategory }: { openCategory: (slug: string) => void })
         onNextHeat={(b) => go(async () => { await must(sb().from("kj_battles").update({ status: "done" }).eq("id", b.id)); await thenNext(b.category); })}
         onOff={() => go(() => putOnStage(null))}
         onCall={(b) => okToStage(d, b) && go(() => putOnStage(b))} />
+
+      <ScreenControl board={d.board} reload={reload} />
 
       <section>
         <h2 className="display mb-3 text-3xl">Categories</h2>
@@ -145,6 +148,9 @@ function Decision({ d, b, busy, onDecide, onExtra }: { d: CompData; b: Battle; b
   );
   return (
     <>
+      {!teamCall && judgesDecide(d.board.cats.find((c) => c.slug === b.category)) && (
+        <p className="mt-3 rounded-xl bg-ink-2 px-3 py-2 text-sm text-paper/80"><b className="text-kj">Judges decide.</b> The winner is confirmed by itself on a majority, a split goes to an extra round, and the next battle is called. Tap below only to override.</p>
+      )}
       {teamCall ? <p className="mt-3 text-sm text-paper/60">7 to Smoke: you call it. Tap the winner of this exchange.</p> : <div className="mt-3">
         <div className="flex h-2 overflow-hidden rounded-full bg-ink-2" aria-label={`${t.cast} of ${panel} judges voted`}>
           <span className="bg-paper/70" style={{ width: `${(t.cast / panel) * 100}%` }} />

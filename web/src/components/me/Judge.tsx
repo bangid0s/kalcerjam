@@ -3,7 +3,8 @@
 import { useEffect, useState } from "react";
 import type { Lang } from "@/lib/i18n";
 import { SHOWCASE_CRITERIA, SHOWCASE_MAX, rankPrelims, roundLabel, showcaseDeduction, showcaseFinal, showcaseTotal, type ShowcaseCriterion } from "@/lib/tournament";
-import { BOARD_TABLES, KIND_ORDER, SHOWCASE_DEDUCTIONS, SHOWCASE_LABELS, dancersOf, entryName, isThreeWay, matchup, loadBoard, must, needsPanel, panelOf, sb, useLive, type Battle, type Board, type Category, type NoteRow, type PublicEntry, type ScoreRow, type ShowcaseRow, type Vote } from "./data";
+import { SCREEN_DEFAULT } from "@/lib/board";
+import { BOARD_TABLES, KIND_ORDER, SHOWCASE_DEDUCTIONS, SHOWCASE_LABELS, dancersOf, entryName, isThreeWay, matchup, judgesDecide, loadBoard, must, needsPanel, panelOf, sb, useLive, type Battle, type Board, type Category, type NoteRow, type PublicEntry, type ScoreRow, type ShowcaseRow, type Vote } from "./data";
 import { AllBrackets, DancerList } from "./lists";
 import { Card, Notice, Pill } from "./ui";
 import { useOutbox, type OutTable } from "./outbox";
@@ -682,6 +683,7 @@ function VotePad({ battle, ctx }: { battle: Battle; ctx: Ctx }) {
         <p className="text-right text-sm font-semibold text-ink/60">{title}{battle.vote_round > 1 ? t("extraN", { n: battle.vote_round - 1 }) : ""}</p>
       </div>
       {battle.kind === "tiebreak" && <p className="rounded-2xl bg-white px-4 py-2 text-sm font-bold">{t("tiebreakLead")}</p>}
+      {judgesDecide(cat) && <p className="rounded-2xl bg-white px-4 py-2 text-sm">{t("autoLead")}</p>}
       {battle.vote_round > 1 && <p className="rounded-2xl bg-gold px-4 py-2 text-center font-black">{t("extraVoteAgain")}</p>}
       {side("a", battle.a_entry)}
       <button onClick={() => vote("tie")} aria-pressed={shown === "tie"}
@@ -689,7 +691,7 @@ function VotePad({ battle, ctx }: { battle: Battle; ctx: Ctx }) {
         {shown === "tie" ? t("extraChosen") : t("tooClose")}
       </button>
       {side("b", battle.b_entry)}
-      <p className="pt-1 text-center text-sm text-ink/60">{shown ? t("voteSent") : t("votePrivate")}</p>
+      <p className="pt-1 text-center text-sm text-ink/60">{shown ? t(judgesDecide(cat) ? "voteSentAuto" : "voteSent") : t("votePrivate")}</p>
       <SaveState ctx={ctx} table="kj_votes" id={key} />
       {ctx.practice && shown && <p className="rounded-2xl bg-white px-4 py-2 text-center text-sm">{t("practiceVoteNote")}</p>}
     </div>
@@ -737,7 +739,7 @@ function practiceData(uid: string, lang: Lang): JudgeData {
         battle(3, "practice-battle", "bracket", 0, 5, 6, "live"),
         battle(4, "practice-showcase", "showcase", 1, 7, null),
       ],
-      entries, smoke: new Map(), panels: new Map(cats.map((c) => [c.slug, [uid]])),
+      entries, smoke: new Map(), panels: new Map(cats.map((c) => [c.slug, [uid]])), screen: SCREEN_DEFAULT,
     },
     votes: [], scores: [], sheets: [], notes: [], preview: false, uid,
   };

@@ -90,6 +90,8 @@ const d = {
   extraChosen: { en: "✓ Extra round", id: "✓ Ronde tambahan" },
   yourVoteBadge: { en: "✓ YOUR VOTE", id: "✓ VOTE-MU" },
   voteSent: { en: "Vote sent. You can change it until the team confirms.", id: "Vote terkirim. Masih bisa diubah sampai tim mengonfirmasi." },
+  voteSentAuto: { en: "Vote sent. The result is confirmed automatically as soon as the panel has a majority, so change it quickly if you must.", id: "Vote terkirim. Hasil langsung dikonfirmasi otomatis begitu mayoritas juri sepakat, jadi kalau mau ganti, segera." },
+  autoLead: { en: "Judges decide this category: a majority of the panel confirms the winner, no team tap needed. A split goes to an extra round by itself.", id: "Kategori ini diputuskan juri: mayoritas panel langsung mengonfirmasi pemenang, tanpa menunggu tim. Kalau imbang, otomatis extra round." },
   votePrivate: { en: "Tap who won. Your vote is private.", id: "Ketuk siapa yang menang. Vote-mu rahasia." },
   tiebreakLead: { en: "Tie-break: these two finished level in prelims. Vote who goes through.", id: "Tie-break: dua dancer ini seri di prelim. Vote siapa yang lolos." },
   searchDancers: { en: "Search dancer, crew or city", id: "Cari dancer, crew atau kota" },

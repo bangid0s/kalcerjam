@@ -10,12 +10,12 @@ export const metadata: Metadata = {
   robots: { index: false, follow: false },
 };
 
-export const viewport: Viewport = { themeColor: "#0a0a0a" };
+export const viewport: Viewport = { themeColor: "#ffffff" };
 
 export default function ScreenLayout({ children }: { children: React.ReactNode }) {
   return (
     <html lang="en" className={`${anton.variable} ${archivo.variable}`}>
-      <body className="min-h-screen overflow-hidden bg-ink text-paper antialiased">{children}</body>
+      <body className="min-h-screen overflow-hidden bg-white text-ink antialiased">{children}</body>
     </html>
   );
 }
