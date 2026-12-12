@@ -5,7 +5,7 @@ import {
   applyTiebreaks, bracketSizeFor, cutTiebreak, firstRound, nextSlot, prelimPairs, propagate, rankPrelims, roundCount, roundLabel, separateCrews,
   fromPanel, rankShowcase, smokeApply, smokeBattle, smokeLeaders, smokeStart, type Pairing, type Smoke,
 } from "@/lib/tournament";
-import { dancersOf, entryName, errMsg, formatOf, judgesDecide, matchup, loadBoard, must, needsPanel, panelOf, runOrder, sb, tallyFor, useLive, FORMATS, PHASES, SHOWCASE_LABELS, type Battle, type Board, type Category, type DecideBy, type Entry, type NoteRow, type Payment, type ScoreRow, type ShowcaseRow, type Vote } from "./data";
+import { dancersOf, entryName, errMsg, formatOf, soloPrelims, judgesDecide, matchup, loadBoard, must, needsPanel, panelOf, runOrder, sb, tallyFor, useLive, FORMATS, PHASES, SHOWCASE_LABELS, type Battle, type Board, type Category, type DecideBy, type Entry, type NoteRow, type Payment, type ScoreRow, type ShowcaseRow, type Vote } from "./data";
 import { BracketView, SmokeView } from "./boards";
 import { Btn, Card, Notice, Pill, useAction } from "./ui";
 import { Categories } from "./Categories";
@@ -222,6 +222,9 @@ function CategoryPanel({ d, cat, isAdmin, reload }: { d: CompData; cat: Category
           {cat.phase === "setup" && formatOf(cat) === "prelims_bracket" && (
             <>
               <Btn disabled={busy} onClick={startPrelims} title="Pairs confirmed dancers into random heats of two. With an odd number the last heat has three dancers (3-way). Needs a judge panel.">Draw prelim heats</Btn>
+              <SmokeLineup d={d} cat={cat} pool={shuffle(conf.filter((e) => !e.invited).map((e) => e.id))} reload={reload} label="Solo prelims (showcase style)…"
+                title="Solo prelims · running order" lead="Each dancer performs alone, one at a time, in this order. Judges see a list of names: tap a dancer, score Mind / Body / Soul, save, tap the next. Invited dancers skip prelims, like in heats. Reorder, then start."
+                startLabel="Start solo prelims" onStart={(order) => drawPrelims(d, cat, order)} min={2} />
               <Btn kind="ghost" disabled={busy} onClick={() => confirm(`Skip prelims and draw a random bracket for ${cat.name}?`) && go(() => buildBracket(cat, shuffle(conf.map((e) => e.id)), d), "Bracket built with a random draw.")} title="No prelim scoring: everyone confirmed goes into a random bracket (capped at the max bracket size).">Skip prelims → random bracket</Btn>
             </>
           )}
@@ -302,6 +305,7 @@ function Prelims({ d, cat, reload }: { d: CompData; cat: Category; reload: () =>
   const go = (fn: () => Promise<unknown>, ok?: string) => run(async () => { await fn(); await reload(); }, ok);
   const stage = (b: Battle) => okToStage(d, b) && go(() => putOnStage(b));
   const notesFor = (id: number) => d.notes.filter((n) => n.entry_id === id && n.note.trim());
+  const solo = soloPrelims(d.board, cat.slug);
 
   const build = () => {
     if (missing && !confirm(`${missing} dancer(s) don't have scores from every judge yet. Build anyway?`)) return;
@@ -311,15 +315,16 @@ function Prelims({ d, cat, reload }: { d: CompData; cat: Category; reload: () =>
 
   return (
     <>
-      <Card title="Prelim heats" aside={<span className="text-sm text-ink/60">Panel: {seats.length ? d.judges.filter((j) => seats.includes(j.id)).map(judgeName).join(", ") : "none"}</span>}>
+      <Card title={solo ? "Solo prelims · running order" : "Prelim heats"} aside={<span className="text-sm text-ink/60">Panel: {seats.length ? d.judges.filter((j) => seats.includes(j.id)).map(judgeName).join(", ") : "none"}</span>}>
         {note && <div className="mb-3">{note}</div>}
+        {solo && <p className="mb-2 text-sm text-ink/60">Showcase style: each dancer performs alone. Judges tap the dancer&apos;s name and score them, in any order. Put dancers on stage one by one so the screen and judges follow.</p>}
         <ul className="divide-y divide-ink/10">
           {heats.map((h) => {
             const hid = dancersOf(h);
             const got = Math.min(...hid.map((id) => scores.filter((s) => s.entry_id === id).length));
             return (
               <li key={h.id} className={`flex flex-wrap items-center justify-between gap-2 py-2 ${h.status === "live" ? "-mx-2 rounded bg-stamp/10 px-2" : ""}`}>
-                <span><span className="text-sm text-ink/55">Heat {h.slot}</span> <b>{hid.map((id) => entryName(d.board, id)).join(" vs ")}</b>{hid.length === 1 && <span className="text-ink/55"> (solo)</span>}{hid.length === 3 && <span className="ml-1 rounded bg-kj px-1 text-xs font-bold">3-way</span>}{got < panel && <Missing d={d} b={h} />}</span>
+                <span><span className="text-sm text-ink/55">{solo ? `No. ${h.slot}` : `Heat ${h.slot}`}</span> <b>{hid.map((id) => entryName(d.board, id)).join(" vs ")}</b>{hid.length === 1 && !solo && <span className="text-ink/55"> (solo)</span>}{hid.length === 3 && <span className="ml-1 rounded bg-kj px-1 text-xs font-bold">3-way</span>}{got < panel && <Missing d={d} b={h} />}</span>
                 <span className="flex flex-wrap items-center gap-2">
                   <Pill tone={got >= panel ? "ok" : "warn"}>{got}/{panel} scored</Pill>
                   {h.status === "live" ? <Pill tone="live">LIVE</Pill> : h.status === "done" ? <Pill>Done</Pill> : null}
@@ -386,12 +391,13 @@ function PrelimRecap({ d, cat }: { d: CompData; cat: Category }) {
   const judges = d.judges.filter((j) => seats.includes(j.id));
   const per = (entry: number, judge: string) => d.scores.find((s) => s.entry_id === entry && s.judge_id === judge);
   const heatOf = (entry: number) => heats.find((h) => dancersOf(h).includes(entry))?.slot;
+  const slotWord = soloPrelims(d.board, cat.slug) ? "No." : "Heat";
   const notesFor = (id: number) => d.notes.filter((n) => n.entry_id === id && n.note.trim());
   const seed = (id: number) => d.entries.find((e) => e.id === id)?.seed ?? null;
   if (!ranked.length) return null;
 
   const csv = () => {
-    const head = ["Rank", "Dancer", "Heat", "Seed", ...judges.flatMap((j) => [`${judgeName(j)} Mind`, `${judgeName(j)} Body`, `${judgeName(j)} Soul`]), "Mind", "Body", "Soul", "Total", "Judges"];
+    const head = ["Rank", "Dancer", slotWord, "Seed", ...judges.flatMap((j) => [`${judgeName(j)} Mind`, `${judgeName(j)} Body`, `${judgeName(j)} Soul`]), "Mind", "Body", "Soul", "Total", "Judges"];
     const rows = ranked.map((r) => [r.rank, entryName(d.board, r.entry), heatOf(r.entry) ?? "", seed(r.entry) ?? "",
       ...judges.flatMap((j): (string | number)[] => { const s = per(r.entry, j.id); return s ? [s.mind, s.body, s.soul] : ["", "", ""]; }),
       r.mind, r.body, r.soul, r.total, `${r.judges}/${panel}`]);
@@ -411,7 +417,7 @@ function PrelimRecap({ d, cat }: { d: CompData; cat: Category }) {
           <table className="w-full text-left text-sm">
             <thead className="text-ink/55">
               <tr>
-                <th className="py-1 pr-2">#</th><th className="pr-2">Dancer</th><th className="pr-2">Heat</th><th className="pr-2">Seed</th>
+                <th className="py-1 pr-2">#</th><th className="pr-2">Dancer</th><th className="pr-2">{slotWord}</th><th className="pr-2">Seed</th>
                 {judges.map((j) => <th key={j.id} className="pr-2" title="Mind / Body / Soul">{judgeName(j)}</th>)}
                 <th className="pr-2">Mind</th><th className="pr-2">Body</th><th className="pr-2">Soul</th><th className="pr-2">Total</th><th>Notes</th>
               </tr>
@@ -679,13 +685,16 @@ function SmokeRun({ d, cat, reload }: { d: CompData; cat: Category; reload: () =
 
 // ---------------- Shared show operations (used by Run show and the category screens) ----------------
 
-/** Draw random prelim heats from every confirmed, non-invited entry. */
-export async function drawPrelims(d: CompData, cat: Category) {
+/** Draw random prelim heats from every confirmed, non-invited entry.
+ *  With `soloOrder`: solo prelims (showcase style), one dancer per slot in that running order. */
+export async function drawPrelims(d: CompData, cat: Category, soloOrder?: number[]) {
   if (formatOf(cat) !== "prelims_bracket") throw new Error(`${cat.name} has no prelims (${FORMATS[formatOf(cat)].name}).`);
-  const pool = confirmed(d, cat).filter((e) => !e.invited).map((e) => e.id);
+  const pool = soloOrder ?? confirmed(d, cat).filter((e) => !e.invited).map((e) => e.id);
   if (pool.length < 2) throw new Error("Need at least 2 confirmed dancers for prelims.");
   await assertPanel(cat);
-  const rows = prelimPairs(pool).map((p, i) => ({ category: cat.slug, kind: "prelim", round: 1, slot: i + 1, a_entry: p.a, b_entry: p.b, ...(p.c ? { c_entry: p.c } : {}) }));
+  const rows: Record<string, unknown>[] = soloOrder
+    ? soloOrder.map((id, i) => ({ category: cat.slug, kind: "prelim", round: 1, slot: i + 1, a_entry: id, b_entry: null }))
+    : prelimPairs(pool).map((p, i) => ({ category: cat.slug, kind: "prelim", round: 1, slot: i + 1, a_entry: p.a, b_entry: p.b, ...(p.c ? { c_entry: p.c } : {}) }));
   try {
     await must(sb().from("kj_battles").insert(rows));
   } catch (e) {
@@ -693,7 +702,7 @@ export async function drawPrelims(d: CompData, cat: Category) {
     throw e;
   }
   await must(sb().from("kj_categories").update({ phase: "prelims" }).eq("slug", cat.slug));
-  await log("prelims.start", { category: cat.slug, heats: rows.length });
+  await log("prelims.start", { category: cat.slug, heats: rows.length, ...(soloOrder ? { style: "solo" } : {}) });
 }
 
 /** 7 to Smoke line-up: every confirmed dancer, invited guests first, the rest in random order. */

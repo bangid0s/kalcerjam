@@ -4,7 +4,7 @@ import { useEffect, useState } from "react";
 import type { Lang } from "@/lib/i18n";
 import { SHOWCASE_CRITERIA, SHOWCASE_MAX, rankPrelims, roundLabel, showcaseDeduction, showcaseFinal, showcaseTotal, type ShowcaseCriterion } from "@/lib/tournament";
 import { SCREEN_DEFAULT } from "@/lib/board";
-import { BOARD_TABLES, KIND_ORDER, SHOWCASE_DEDUCTIONS, SHOWCASE_LABELS, dancersOf, entryName, isThreeWay, matchup, judgesDecide, loadBoard, must, needsPanel, panelOf, sb, useLive, type Battle, type Board, type Category, type NoteRow, type PublicEntry, type ScoreRow, type ShowcaseRow, type Vote } from "./data";
+import { BOARD_TABLES, KIND_ORDER, SHOWCASE_DEDUCTIONS, SHOWCASE_LABELS, dancersOf, entryName, isThreeWay, matchup, judgesDecide, loadBoard, must, needsPanel, panelOf, sb, soloPrelims, useLive, type Battle, type Board, type Category, type NoteRow, type PublicEntry, type ScoreRow, type ShowcaseRow, type Vote } from "./data";
 import { AllBrackets, DancerList } from "./lists";
 import { Card, Notice, Pill } from "./ui";
 import { useOutbox, type OutTable } from "./outbox";
@@ -195,7 +195,8 @@ function doneByMe(data: JudgeData, b: Battle) {
 }
 
 const itemLabel = (t: T, cat: Category | undefined, b: Battle, n?: number) =>
-  b.kind === "prelim" ? (n ? t("heatOf", { n: b.slot, of: n }) : t("heat", { n: b.slot })) + (isThreeWay(b) ? ` · ${t("threeWay")}` : "")
+  b.kind === "prelim" && !b.b_entry ? (n ? t("dancerNoOf", { n: b.slot, of: n }) : t("dancerNo", { n: b.slot }))
+  : b.kind === "prelim" ? (n ? t("heatOf", { n: b.slot, of: n }) : t("heat", { n: b.slot })) + (isThreeWay(b) ? ` · ${t("threeWay")}` : "")
   : b.kind === "showcase" ? (n ? t("crewNoOf", { n: b.slot, of: n }) : t("crewNo", { n: b.slot }))
   : b.kind === "smoke" ? t("exchange", { n: b.slot })
   : b.kind === "tiebreak" ? t("tiebreak")
@@ -209,6 +210,7 @@ function JudgeNow({ ctx, home, onPractice }: { ctx: Ctx; home: number; onPractic
   const [item, setItem] = useState<number | null>(null);
   const [follow, setFollow] = useState(false); // keep jumping to the live battle (bracket rounds)
   const [lastHome, setLastHome] = useState(home);
+  const [flash, setFlash] = useState<string | null>(null); // "✓ Saved Kilat · 24/30" after a solo prelim save
   if (home !== lastHome) { setLastHome(home); setSlug(null); setItem(null); setFollow(false); }
 
   const live = board.battles.find((b) => b.status === "live") ?? null;
@@ -219,15 +221,16 @@ function JudgeNow({ ctx, home, onPractice }: { ctx: Ctx; home: number; onPractic
   // Following the stage: when the battle you voted on is decided and the next one in this category goes live, move to it.
   if (follow && live && cat && live.category === cat.slug && !isSheet(live) && current?.id !== live.id && current?.status !== "live") current = live;
 
-  const open = (s: string, b: Battle | null, followLive = false) => { buzz(); setSlug(s); setItem(b?.id ?? null); setFollow(followLive); window.scrollTo(0, 0); };
-  const toList = () => { buzz(); setItem(null); setFollow(false); window.scrollTo(0, 0); };
+  const open = (s: string, b: Battle | null, followLive = false) => { buzz(); setFlash(null); setSlug(s); setItem(b?.id ?? null); setFollow(followLive); window.scrollTo(0, 0); };
+  const toList = () => { buzz(); setFlash(null); setItem(null); setFollow(false); window.scrollTo(0, 0); };
+  const solo = !!cat && soloPrelims(board, cat.slug);
   const toCats = () => { buzz(); setSlug(null); setItem(null); setFollow(false); window.scrollTo(0, 0); };
   const phase = (c: Category) => PHASE_LABEL[c.phase][lang];
 
   const step = !cat ? 1 : !current ? 2 : 3;
   const crumbs = (
     <ol className="mb-3 flex items-center gap-1 text-xs font-bold" aria-label={t("steps")}>
-      {([["1", t("stepCategory"), toCats], ["2", t("stepBattle"), toList], ["3", t("stepScore"), null]] as const).map(([n, label, fn], i) => (
+      {([["1", t("stepCategory"), toCats], ["2", t(solo ? "stepDancer" : "stepBattle"), toList], ["3", t("stepScore"), null]] as const).map(([n, label, fn], i) => (
         <li key={n} className="flex items-center gap-1">
           {i > 0 && <span className="text-ink/30">›</span>}
           <button disabled={!fn || step <= i + 1} onClick={fn ?? undefined}
@@ -285,7 +288,7 @@ function JudgeNow({ ctx, home, onPractice }: { ctx: Ctx; home: number; onPractic
             const isLive = live?.category === c.slug;
             const tb = items.some((b) => b.kind === "tiebreak" && b.status !== "done");
             const voted = items.filter((b) => !isSheet(b));
-            const sub = c.phase === "prelims" ? t("subPrelims", { done, n: sheets.length }) + (tb ? t("subTiebreak") : "")
+            const sub = c.phase === "prelims" ? t(soloPrelims(board, c.slug) ? "subSolo" : "subPrelims", { done, n: sheets.length }) + (tb ? t("subTiebreak") : "")
               : c.phase === "showcase" ? t("subShowcase", { done, n: sheets.length })
               : t("subBracket", { done: voted.filter((b) => b.status === "done").length, n: voted.length });
             return (
@@ -335,14 +338,17 @@ function JudgeNow({ ctx, home, onPractice }: { ctx: Ctx; home: number; onPractic
         {current.kind === "showcase"
           ? <ShowcaseScorer key={current.id} slot={current} ctx={ctx} isLive={current.status === "live"} />
           : current.kind === "prelim"
-          ? <PrelimScorer key={current.id} heat={current} ctx={ctx} isLive={current.status === "live"} />
+          ? <PrelimScorer key={current.id} heat={current} ctx={ctx} isLive={current.status === "live"}
+              onSaved={solo && !current.b_entry ? (name, n) => { setItem(null); setFollow(false); setFlash(t("soloSaved", { name, n })); window.scrollTo(0, 0); } : undefined} />
           : current.status === "live"
             ? <VotePad key={`${current.id}-${current.vote_round}`} battle={current} ctx={ctx} />
             : <BattleWaiting battle={current} data={data} t={t} />}
 
         <div className="grid grid-cols-[auto_1fr_auto] gap-2 pt-1">
           <button disabled={!prev} onClick={() => go(prev)} className="h-14 rounded-2xl bg-white px-4 font-bold disabled:opacity-30" aria-label={t("previous")}>‹</button>
-          {nextOpen ? (
+          {solo && current.kind === "prelim" ? (
+            <button onClick={toList} className={`h-14 rounded-2xl px-4 font-black ${doneByMe(data, current) ? "bg-kj text-ink" : "bg-white text-ink"}`}>‹ {t("backToNames")}</button>
+          ) : nextOpen ? (
             <button onClick={() => go(nextOpen)} className={`h-14 rounded-2xl px-4 font-black ${doneByMe(data, current) ? "bg-kj text-ink" : "bg-white text-ink"}`}>
               {isSheet(nextOpen) ? t("nextScore", { item: itemLabel(t, cat, nextOpen) }) : t("nextVote", { item: itemLabel(t, cat, nextOpen) })}
             </button>
@@ -351,6 +357,22 @@ function JudgeNow({ ctx, home, onPractice }: { ctx: Ctx; home: number; onPractic
           )}
           <button disabled={!next} onClick={() => go(next)} className="h-14 rounded-2xl bg-white px-4 font-bold disabled:opacity-30" aria-label={t("next")}>›</button>
         </div>
+      </div>
+    );
+  }
+
+  // ---------- Step 2 (solo prelims): tap a dancer's name ----------
+  if (solo && cat.phase === "prelims") {
+    return (
+      <div className="space-y-3">
+        {crumbs}
+        <div className="flex items-center justify-between gap-2">
+          <button onClick={toCats} className="h-11 rounded-full bg-white px-4 font-bold">{t("categoriesBack")}</button>
+          <Pill tone="ink">{phase(cat)}</Pill>
+        </div>
+        <p className="display text-4xl leading-none">{cat.name}</p>
+        {flash && <p className="rounded-2xl bg-kj px-4 py-3 font-black" role="status">{flash}</p>}
+        <SoloList ctx={ctx} list={list} cat={cat} onOpen={(b) => open(cat.slug, b, !isSheet(b) && b.status === "live")} />
       </div>
     );
   }
@@ -409,6 +431,82 @@ function JudgeNow({ ctx, home, onPractice }: { ctx: Ctx; home: number; onPractic
         );
       })}
     </div>
+  );
+}
+
+/** Solo prelims: every dancer in running order as a big name button. Tap → score → save → back here.
+ *  The dancer on stage is pinned on top; tie-break battles (a tie on the cut line) come after the names. */
+function SoloList({ ctx, list, cat, onOpen }: { ctx: Ctx; list: Battle[]; cat: Category; onOpen: (b: Battle) => void }) {
+  const { data, t } = ctx;
+  const { board } = data;
+  const [q, setQ] = useState("");
+  const [todo, setTodo] = useState(false);
+  const slots = list.filter((b) => b.kind === "prelim");
+  const ties = list.filter((b) => b.kind === "tiebreak");
+  const needle = q.trim().toLowerCase();
+  const mineFor = (id: number | null) => data.scores.find((s) => s.entry_id === id);
+  const shown = slots.filter((b) => {
+    if (todo && doneByMe(data, b)) return false;
+    if (!needle) return true;
+    const e = b.a_entry != null ? board.entries.get(b.a_entry) : undefined;
+    return [e?.label, e?.crew, e?.city, e?.code, `no. ${b.slot}`].join(" ").toLowerCase().includes(needle);
+  });
+  const live = slots.find((b) => b.status === "live");
+  const done = slots.filter((b) => doneByMe(data, b)).length;
+  const row = (b: Battle, pinned = false) => {
+    const e = b.a_entry != null ? board.entries.get(b.a_entry) : undefined;
+    const mine = mineFor(b.a_entry);
+    return (
+      <li key={`${b.id}${pinned ? "-live" : ""}`}>
+        <button onClick={() => onOpen(b)}
+          className={`flex min-h-[4.5rem] w-full items-center gap-3 rounded-2xl px-4 py-3 text-left active:bg-kj ${b.status === "live" ? "bg-white ring-4 ring-stamp" : mine ? "bg-white/60" : "bg-white"}`}>
+          <span className="w-10 shrink-0 text-center text-sm font-black text-ink/50">{b.slot}</span>
+          <span className="min-w-0 flex-1">
+            <span className="display block truncate text-2xl leading-tight">{entryName(board, b.a_entry)}</span>
+            <span className="block truncate text-xs text-ink/55">{[e?.crew, e?.city, e?.code].filter(Boolean).join(" · ")}</span>
+          </span>
+          {b.status === "live" && <Pill tone="live">{t("live")}</Pill>}
+          {mine ? <span className="shrink-0 rounded-full bg-kj px-3 py-1.5 text-sm font-black">{mine.mind + mine.body + mine.soul}</span> : <Pill tone="warn">{t("toScore")}</Pill>}
+          <span className="text-xl">›</span>
+        </button>
+      </li>
+    );
+  };
+  return (
+    <>
+      <p className="text-sm text-ink/70">{t("soloLead")}</p>
+      {done === slots.length && slots.length > 0 && <Notice kind="ok">{t("soloDone")}</Notice>}
+      {live && !needle && !todo && <section><p className="label mb-1 px-1 text-stamp">{t("onStageNow")}</p><ol>{row(live, true)}</ol></section>}
+      <div className="sticky top-0 z-20 -mx-1 space-y-2 bg-paper/95 px-1 py-2 backdrop-blur">
+        {slots.length > 8 && (
+          <input value={q} onChange={(e) => setQ(e.target.value)} placeholder={t("soloSearch")} type="search" enterKeyHint="search"
+            className="h-12 w-full rounded-2xl border-2 border-ink/15 bg-white px-4 text-base" />
+        )}
+        <div className="flex items-center justify-between gap-2 px-1 text-sm">
+          <b>{t("subSolo", { done, n: slots.length })}</b>
+          <label className="flex items-center gap-2 font-bold"><input type="checkbox" checked={todo} onChange={(e) => setTodo(e.target.checked)} className="h-5 w-5 accent-ink" />{t("soloToScore")}</label>
+        </div>
+      </div>
+      <ol className="space-y-2">{shown.map((b) => row(b))}</ol>
+      {shown.length === 0 && <p className="px-1 text-ink/60">{t("soloNone")}</p>}
+      {ties.length > 0 && (
+        <section>
+          <p className="label mb-1 mt-3 px-1 text-ink/55">{t("tiebreak")}</p>
+          <ol className="space-y-2">
+            {ties.map((b) => (
+              <li key={b.id}>
+                <button onClick={() => onOpen(b)} className={`flex min-h-16 w-full items-center gap-3 rounded-2xl px-4 py-3 text-left active:bg-kj ${b.status === "live" ? "bg-white ring-2 ring-stamp" : "bg-white"}`}>
+                  <b className="min-w-0 flex-1 truncate">{matchup(board, b)}</b>
+                  {b.status === "live" ? <Pill tone="live">{t("liveVote")}</Pill> : b.status === "done" ? <Pill>{t("done")}</Pill> : <Pill>{t("upcoming")}</Pill>}
+                  <span className="text-xl">›</span>
+                </button>
+              </li>
+            ))}
+          </ol>
+        </section>
+      )}
+      <p className="px-1 text-xs text-ink/50">{cat.name}</p>
+    </>
   );
 }
 
@@ -497,7 +595,7 @@ function NoteBox({ ctx, entry }: { ctx: Ctx; entry: number }) {
 
 /** Prelim heat: pick a dancer, tap Mind, Body and Soul on big pads, save. Switches to the next unscored dancer after saving.
  *  A 3-way heat (odd number of dancers) has three tabs. */
-function PrelimScorer({ heat, ctx, isLive = false }: { heat: Battle; ctx: Ctx; isLive?: boolean }) {
+function PrelimScorer({ heat, ctx, isLive = false, onSaved }: { heat: Battle; ctx: Ctx; isLive?: boolean; onSaved?: (name: string, total: number) => void }) {
   const { data, uid, t } = ctx;
   const { board } = data;
   const ids = dancersOf(heat);
@@ -519,6 +617,7 @@ function PrelimScorer({ heat, ctx, isLive = false }: { heat: Battle; ctx: Ctx; i
   const save = () => {
     ctx.save.put("kj_scores", String(who), { entry_id: who, judge_id: uid, battle_id: heat.id, ...v });
     buzz(30);
+    if (onSaved) return onSaved(entryName(board, who), v.mind + v.body + v.soul);
     const other = ids.find((id) => id !== who && !savedFor(id));
     if (other) setWho(other);
   };
@@ -715,18 +814,20 @@ function Rules({ t, lang }: { t: T; lang: Lang }) {
 
 // ---------------- Practice ----------------
 
-/** A made-up event to try the judge screen on: two prelim heats (the second a 3-way), a live battle and a showcase crew. */
+/** A made-up event to try the judge screen on: two prelim heats (the second a 3-way), solo prelims, a live battle and a showcase crew. */
 function practiceData(uid: string, lang: Lang): JudgeData {
   const id = lang === "id";
   const base = { rule: "open", team: false, smoke: false, registration_open: false, smoke_qualifiers: 0, smoke_target: 7, age_ref_date: "2027-07-26", results_published: false } as const;
   const cats: Category[] = [
     { ...base, slug: "practice-prelims", name: id ? "Latihan · Prelim" : "Practice · Prelims", sort: 1, format: "prelims_bracket", phase: "prelims", bracket_size: 4 },
+    { ...base, slug: "practice-solo", name: id ? "Latihan · Prelim solo" : "Practice · Solo prelims", sort: 1.5, format: "prelims_bracket", phase: "prelims", bracket_size: 4 },
     { ...base, slug: "practice-battle", name: id ? "Latihan · Battle" : "Practice · Battle", sort: 2, format: "bracket", phase: "bracket", bracket_size: 4 },
     { ...base, slug: "practice-showcase", name: id ? "Latihan · Showcase" : "Practice · Showcase", sort: 3, format: "showcase", phase: "showcase", bracket_size: 4 },
   ];
   const people: [number, string, string, string][] = [
     [1, "practice-prelims", "Bboy Kilat", "Semarang"], [2, "practice-prelims", "Bgirl Ratu", "Solo"], [3, "practice-prelims", "Bboy Ucup", "Jogja"], [4, "practice-prelims", "Bgirl Sari", "Jakarta"], [8, "practice-prelims", "Bboy Dimas", "Medan"],
     [5, "practice-battle", "Bboy Jaka", "Bandung"], [6, "practice-battle", "Bboy Bimo", "Malang"], [7, "practice-showcase", "Gendhis Crew", "Surabaya"],
+    [11, "practice-solo", "Bgirl Wulan", "Bali"], [12, "practice-solo", "Bboy Arya", "Makassar"], [13, "practice-solo", "Bboy Tegar", "Bogor"], [14, "practice-solo", "Bgirl Nina", "Padang"],
   ];
   const entries = new Map<number, PublicEntry>(people.map(([n, category, label, city]) => [n, { id: n, category, seed: null, status: "active", invited: false, label, code: `KJ-90${n}0`, crew: "", city, country: "ID" }]));
   const battle = (n: number, category: string, kind: Battle["kind"], slot: number, a: number, b: number | null, status: Battle["status"] = "pending", c: number | null = null): Battle =>
@@ -738,6 +839,7 @@ function practiceData(uid: string, lang: Lang): JudgeData {
         battle(1, "practice-prelims", "prelim", 1, 1, 2), battle(2, "practice-prelims", "prelim", 2, 3, 4, "pending", 8),
         battle(3, "practice-battle", "bracket", 0, 5, 6, "live"),
         battle(4, "practice-showcase", "showcase", 1, 7, null),
+        battle(5, "practice-solo", "prelim", 1, 11, null), battle(6, "practice-solo", "prelim", 2, 12, null), battle(7, "practice-solo", "prelim", 3, 13, null), battle(8, "practice-solo", "prelim", 4, 14, null),
       ],
       entries, smoke: new Map(), panels: new Map(cats.map((c) => [c.slug, [uid]])), screen: SCREEN_DEFAULT,
     },

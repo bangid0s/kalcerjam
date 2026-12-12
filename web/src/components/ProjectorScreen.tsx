@@ -103,7 +103,7 @@ function useIdleCursor(ms = 3000) {
 function stageTitle(board: Board, b: Battle): { cat: string; what: string } {
   const cat = board.cats.find((c) => c.slug === b.category);
   const three = dancersOf(b).length === 3;
-  const what = b.kind === "prelim" ? `Prelims, heat ${b.slot}${three ? " (3-way)" : ""}`
+  const what = b.kind === "prelim" ? (b.b_entry ? `Prelims, heat ${b.slot}${three ? " (3-way)" : ""}` : `Prelims, No. ${b.slot}`)
     : b.kind === "showcase" ? `Performance ${b.slot}`
     : b.kind === "smoke" ? `Exchange ${b.slot}`
     : b.kind === "tiebreak" ? "Prelims tie-break"
