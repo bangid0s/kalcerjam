@@ -95,7 +95,7 @@ Every category is a module with a **format** (`kj_categories.format`, migration 
 | Format | How it runs |
 | --- | --- |
 | **7 to Smoke** | No prelims. Every confirmed dancer goes straight into the line (invited first, rest random, or set the order by hand). |
-| **Prelims → Bracket** | Judges score heats (Mind/Body/Soul), then a seeded Top 16/8/4 bracket. |
+| **Prelims → Bracket** | Judges score heats (Mind/Body/Soul), then a seeded Top 16/8/4 bracket. Prelims run as **heats** (two dancers at a time) or **solo prelims** (showcase style, one dancer at a time; see below). |
 | **Bracket only** | No prelims, random draw into a bracket. |
 
 Admins manage them in `/dashboard` → **Categories**: + New category, Edit, Duplicate, Delete (asks you to type the name if dancers already entered), and ↑↓ to reorder. The format locks once a category starts (reset it to change).
@@ -135,6 +135,16 @@ Each category has its own panel of judges (`kj_category_judges`).
 - Majorities and the "scored by every judge" checks count that category's panel, not every judge account.
 - The team can change a panel during registration. Once the category starts it is locked; admins can still change it after a confirmation. Scores and votes from judges taken off a panel stay saved but stop counting.
 - 7 to Smoke has no panel: the team taps the winner of every exchange.
+
+### Solo prelims (showcase-style 1vs1 prelims)
+
+For 1vs1 categories where every dancer performs alone in prelims instead of in heats. No migration needed.
+
+- **Start:** Competition → category → **Solo prelims (showcase style)…** → reorder the running order (or Shuffle) → **Start solo prelims**. Invited dancers skip prelims, as with heats. Run show's quick "Start prelims" button still draws heats of two.
+- **Judges:** the category opens as a **list of names** (running order, dancer on stage pinned on top, search when there are more than 8, "To score only" filter). Tap a name → Mind / Body / Soul → **Save** → back to the list with "✓ Saved {name}", and the judge's own total shows next to the name. Any order works; judges don't have to wait for the stage.
+- **Team:** the Prelims card becomes the running order (No. 1, No. 2…). Put dancers on stage one by one so the projector and judges follow ("Dancer done → next dancer"). Ranking, tie-breaks, lock and bracket work exactly like heats.
+- Stored as prelim slots with one dancer each (`kj_battles`, `kind = 'prelim'`, `b_entry` null). A heats draw never makes a one-dancer heat, so the app can tell the two styles apart.
+- Judges can try it under **Practice judging → Practice · Solo prelims**.
 
 ### Showcase (dance competition)
 

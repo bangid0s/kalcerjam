@@ -152,6 +152,13 @@ export const isSolo = (b: Battle) => !b.b_entry && (b.kind === "prelim" || b.kin
 /** Everyone in a battle, in order: two dancers, three in a 3-way prelim heat, one in a solo / showcase slot. */
 export const dancersOf = (b: Battle): number[] => [b.a_entry, b.b_entry, b.c_entry ?? null].filter((x): x is number => x != null);
 
+/** Solo prelims (showcase style): every prelim slot of the category holds one dancer, who performs alone.
+ *  Judges get a name list instead of heats. A heats draw never makes a one-dancer heat (an odd dancer joins a 3-way). */
+export const soloPrelims = (board: Board | null, slug: string) => {
+  const p = (board?.battles ?? []).filter((b) => b.category === slug && b.kind === "prelim");
+  return p.length > 0 && p.every((b) => !b.b_entry);
+};
+
 /** A 3-way prelim heat (odd number of dancers in the category). */
 export const isThreeWay = (b: Battle) => b.kind === "prelim" && dancersOf(b).length === 3;
 

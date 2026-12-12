@@ -111,12 +111,12 @@ export function LineupView({ board, cat, light = false }: { board: Board; cat: C
     .sort((x, y) => (x.kind === y.kind ? 0 : x.kind === "tiebreak" ? 1 : -1) || x.slot - y.slot);
   if (!list.length) return null;
   const cols = list.length > 16 ? 3 : list.length > 6 ? 2 : 1;
-  const what = (b: Battle) => (b.kind === "showcase" ? `No. ${b.slot}` : b.kind === "tiebreak" ? "Tie-break" : `Heat ${b.slot}`);
+  const what = (b: Battle) => (b.kind === "showcase" || !b.b_entry ? `No. ${b.slot}` : b.kind === "tiebreak" ? "Tie-break" : `Heat ${b.slot}`);
   return (
     <div className={`rounded-2xl p-4 md:p-6 ${light ? "bg-paper text-ink" : "bg-ink-2 text-paper"}`}>
       <div className="mb-4 flex items-end justify-between gap-3">
         <p className="display text-3xl">{cat.name}</p>
-        <p className="label">{kinds[0] === "showcase" ? "Running order" : "Prelim heats"}</p>
+        <p className="label">{kinds[0] === "showcase" || list.every((b) => b.kind !== "prelim" || !b.b_entry) ? "Running order" : "Prelim heats"}</p>
       </div>
       <ol className="grid gap-x-4 gap-y-1" style={{ gridTemplateColumns: `repeat(${cols}, minmax(0, 1fr))` }}>
         {list.map((b) => (
@@ -133,6 +133,6 @@ export function LineupView({ board, cat, light = false }: { board: Board; cat: C
 
 export function battleTitle(board: Board, b: Battle) {
   const cat = board.cats.find((c) => c.slug === b.category);
-  const what = b.kind === "prelim" ? `Prelims · heat ${b.slot}${isThreeWay(b) ? " · 3-way" : ""}` : b.kind === "showcase" ? `Showcase · No. ${b.slot}` : b.kind === "smoke" ? `7 to Smoke · exchange ${b.slot}` : b.kind === "tiebreak" ? "Prelims · tie-break" : roundLabel(cat?.bracket_size ?? 16, b.round);
+  const what = b.kind === "prelim" ? (b.b_entry ? `Prelims · heat ${b.slot}${isThreeWay(b) ? " · 3-way" : ""}` : `Prelims · No. ${b.slot}`) : b.kind === "showcase" ? `Showcase · No. ${b.slot}` : b.kind === "smoke" ? `7 to Smoke · exchange ${b.slot}` : b.kind === "tiebreak" ? "Prelims · tie-break" : roundLabel(cat?.bracket_size ?? 16, b.round);
   return `${cat?.name ?? b.category} · ${what}`;
 }

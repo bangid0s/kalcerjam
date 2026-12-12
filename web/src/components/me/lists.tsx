@@ -64,7 +64,7 @@ export function HeatsView({ board, cat, lang }: { board: Board; cat: Category; l
           return (
             <li key={h.id} className={`border-l-2 bg-ink px-3 py-2 ${h.status === "live" ? "border-stamp" : h.status === "done" ? "border-paper/20 opacity-60" : "border-kj"}`}>
               <p className="label flex flex-wrap items-center gap-1.5 text-[.65rem] text-paper/50">
-                {h.kind === "tiebreak" ? t("tiebreak") : t("heat", { n: h.slot })}
+                {h.kind === "tiebreak" ? t("tiebreak") : h.b_entry ? t("heat", { n: h.slot }) : t("dancerNo", { n: h.slot })}
                 {isThreeWay(h) && <span className="bg-kj px-1 text-ink">{t("threeWay")}</span>}
                 {h.status === "live" && <span className="bg-stamp px-1 text-white">LIVE</span>}
                 {h.status === "done" && <span>✓</span>}
