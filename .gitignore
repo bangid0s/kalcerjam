@@ -4,3 +4,9 @@
 # OS / editor
 .DS_Store
 Thumbs.db
+
+# Design skills: runtime artifacts (downloaded engine, build/gate state)
+.claude/skills/impeccable/scripts/bin/
+.taste-skill/
+*/.taste-skill/
+.impeccable/
