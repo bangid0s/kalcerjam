@@ -1,4 +1,5 @@
-import { tx } from "@/lib/i18n";
+import Link from "next/link";
+import { href, tx } from "@/lib/i18n";
 import { getLang, pageMeta } from "@/lib/meta";
 import { getContent } from "@/lib/cms";
 import { defaults } from "@/lib/content";
@@ -8,11 +9,14 @@ export const generateMetadata = ({ params }: PageProps<"/[lang]/about">) => page
 
 export default async function About({ params }: PageProps<"/[lang]/about">) {
   const lang = await getLang(params);
-  const a = (await getContent()).about;
+  const { about: a, gallery } = await getContent();
   const x = (v: Parameters<typeof tx>[0]) => tx(v, lang);
   // An empty photo saved in /admin falls back to the built-in one (crew matched by name).
   const photo = a.photo || defaults.about.photo;
   const crewPhoto = (m: { name: string; photo: string }) => m.photo || defaults.about.crew.find((d) => d.name === m.name)?.photo || "";
+  // Each timeline year shows a few photos from that year's gallery, linking to it.
+  const yearPhotos = (year: string) => gallery.years.find((y) => y.year === year)?.photos.filter((p) => p.image) ?? [];
+  const more = { en: (n: number) => `See all ${n} photos`, id: (n: number) => `Lihat semua ${n} foto` }[lang];
   return (
     <>
       <PageHeader kicker={x(a.kicker)} title={x(a.title)}>
@@ -51,6 +55,16 @@ export default async function About({ params }: PageProps<"/[lang]/about">) {
               <p className="label text-ink">{h.year}</p>
               <h3 className="display mt-2 text-4xl md:text-5xl">{x(h.title)}</h3>
               <p className="mt-2 max-w-xl text-ink/75">{x(h.body)}</p>
+              {yearPhotos(h.year).length > 0 && (
+                <Link href={href(lang, `/gallery#y${h.year}`)} className="group mt-6 block max-w-3xl">
+                  <div className="grid grid-cols-3 gap-2 sm:grid-cols-4">
+                    {yearPhotos(h.year).slice(0, 4).map((p, j) => (
+                      <Photo key={j} src={p.image} alt={p.alt} className={`aspect-square transition-opacity group-hover:opacity-90 ${j === 3 ? "max-sm:hidden" : ""}`} />
+                    ))}
+                  </div>
+                  <span className="label mt-3 inline-block text-ink underline-offset-4 group-hover:underline">{more(yearPhotos(h.year).length)} →</span>
+                </Link>
+              )}
             </li>
           ))}
         </ol>
