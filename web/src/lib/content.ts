@@ -23,10 +23,10 @@ export type PageMeta = { title: T; description: T };
 
 export const defaults = {
   settings: {
-    start: "2027-07-26T10:00:00+07:00", // countdown target, WIB
-    startDate: "2027-07-26",
-    endDate: "2027-07-27",
-    dates: "26—27.07.2027",
+    start: "2027-07-16T10:00:00+07:00", // countdown target, WIB
+    startDate: "2027-07-16",
+    endDate: "2027-07-17",
+    dates: "16—17.07.2027",
     city: "Semarang, ID",
     venueName: "TBA",
     feeIdr: "Rp200.000",
@@ -37,7 +37,7 @@ export const defaults = {
     rsvpOpen: false,
     googleLogin: false, // turn on once the Google provider is set up in Supabase Auth
     siteTitle: "Kalcer Jam 2027 — Semarang",
-    siteDescription: "Breaking & openstyle jam in Semarang, 26–27 July 2027. 7 to Smoke, 2vs2, Toprock, Footwork. Prelims to finals over two days.",
+    siteDescription: "Breaking & openstyle jam in Semarang, 16–17 July 2027. 7 to Smoke, 2vs2, Toprock, Footwork. Prelims to finals over two days.",
     footerCrew: "Anak Kalcer: Fird, Joker, Senor.",
     footerCopyright: "© 2027 Kalcer Jam",
     footerRight: "Semarang, Jawa Tengah",
@@ -108,7 +108,7 @@ export const defaults = {
       t("Registration runs 1 April to 10 July 2027.", "Pendaftaran 1 April sampai 10 Juli 2027."),
       t("One fee covers every category: Rp200.000, or USD 15 by PayPal.", "Satu biaya untuk semua kategori: Rp200.000, atau USD 15 via PayPal."),
     ],
-    countdownDate: "26.07.27",
+    countdownDate: "16.07.27",
     countdownNote: t("Doors 10:00 WIB · placeholder", "Pintu dibuka 10:00 WIB · placeholder"),
     fightTag: t("The fight card", "Susunan battle"),
     fightTitle1: t("Two days.", "Dua hari."),
@@ -134,13 +134,13 @@ export const defaults = {
   },
 
   event: {
-    meta: { title: t("Event"), description: t("Two days in Semarang, 26–27 July 2027: schedule, venue and map.", "Dua hari di Semarang, 26–27 Juli 2027: jadwal, venue dan peta.") } as PageMeta,
-    kicker: t("26—27.07.2027 · Semarang"),
+    meta: { title: t("Event"), description: t("Two days in Semarang, 16–17 July 2027: schedule, venue and map.", "Dua hari di Semarang, 16–17 Juli 2027: jadwal, venue dan peta.") } as PageMeta,
+    kicker: t("16—17.07.2027 · Semarang"),
     title: t("Two days", "Dua hari"),
     intro: t("Pre-Party on Saturday. Main Event on Sunday. Free for spectators.", "Pre-Party hari Sabtu. Main Event hari Minggu. Gratis untuk penonton."),
     days: [
       {
-        n: 1, date: "26.07", title: t("Pre-Party"),
+        n: 1, date: "16.07", title: t("Pre-Party"),
         rundown: [
           { time: "10:00", what: t("Doors · cypher") },
           { time: "11:00", what: t("Prelims") },
@@ -150,7 +150,7 @@ export const defaults = {
         ],
       },
       {
-        n: 2, date: "27.07", title: t("Main Event"),
+        n: 2, date: "17.07", title: t("Main Event"),
         rundown: [
           { time: "10:00", what: t("Doors · cypher") },
           { time: "11:00", what: t("Prelims") },
@@ -204,14 +204,14 @@ export const defaults = {
       {
         slug: "kids-u12", day: 1, name: "Kids U-12",
         unit: t("Solo"), format: t("Prelims → Top 16 bracket", "Prelim → bracket Top 16"),
-        eligibility: t("Under 12 on 26 Jul 2027 · registered by a guardian", "Di bawah 12 tahun pada 26 Jul 2027 · didaftarkan wali"),
+        eligibility: t("Under 12 on 16 Jul 2027 · registered by a guardian", "Di bawah 12 tahun pada 16 Jul 2027 · didaftarkan wali"),
         prize: t("Lorem prize TBA", "Hadiah menyusul"), slots: t("Open", "Terbuka"),
         blurb: t("The next generation gets the same floor and the same respect.", "Generasi berikutnya, lantai yang sama, respek yang sama."),
       },
       {
         slug: "over-35", day: 1, name: "Over 35",
         unit: t("Solo"), format: t("Prelims → Top 16 bracket", "Prelim → bracket Top 16"),
-        eligibility: t("35 or older on 26 Jul 2027", "35 tahun ke atas pada 26 Jul 2027"),
+        eligibility: t("35 or older on 16 Jul 2027", "35 tahun ke atas pada 16 Jul 2027"),
         prize: t("Lorem prize TBA", "Hadiah menyusul"), slots: t("Open", "Terbuka"),
         blurb: t("The OGs never left. Come prove it.", "Para OG tidak pernah pergi. Buktikan."),
       },
@@ -282,7 +282,7 @@ export const defaults = {
 
   live: {
     meta: { title: t("Live"), description: t("Now on stage, brackets, 7 to Smoke board and results.", "Sedang tampil, bracket, papan 7 to Smoke dan hasil.") } as PageMeta,
-    kicker: t("Preview — goes live 26.07.2027", "Pratinjau — live 26.07.2027"),
+    kicker: t("Preview — goes live 16.07.2027", "Pratinjau — live 16.07.2027"),
     title: t("Live"),
     nowLabel: t("Now on stage", "Sedang tampil"),
     nowRound: "Toprock · Top 8",
@@ -307,11 +307,11 @@ export const defaults = {
       t("Lorem ipsum dolor sit amet, consectetur adipiscing elit. Integer posuere erat a ante venenatis dapibus posuere velit aliquet. Vestibulum id ligula porta felis euismod semper."),
       t("Lorem ipsum dolor sit amet, consectetur adipiscing elit. Cras mattis consectetur purus sit amet fermentum. Maecenas faucibus mollis interdum."),
     ],
-    photo: "",
+    photo: "/img/2026/circle.webp",
     photoAlt: t("The circle, 2026", "Lingkaran, 2026"),
     photoCredit: "@bonaventurafajar",
     crewTag: t("Anak Kalcer"),
-    crew: [{ name: "Fird", photo: "" }, { name: "Joker", photo: "" }, { name: "Senor", photo: "" }],
+    crew: [{ name: "Fird", photo: "/img/2026/crew-fird.webp" }, { name: "Joker", photo: "/img/2026/crew-joker.webp" }, { name: "Senor", photo: "/img/2026/crew-senor.webp" }],
     timelineTag: t("Timeline", "Linimasa"),
     history: [
       { year: "2025", title: t("The first jam", "Jam pertama"), body: t("Lorem ipsum dolor sit amet, consectetur adipiscing elit. Winners, photos and press release go here.", "Lorem ipsum dolor sit amet, consectetur adipiscing elit. Pemenang, foto dan rilis pers di sini.") },
@@ -346,19 +346,35 @@ export const defaults = {
       {
         year: "2026",
         photos: [
-          { image: "", alt: "Kalcer Jam 2026 #1", credit: "@bonaventurafajar", size: "tall" },
-          { image: "", alt: "Kalcer Jam 2026 #2", credit: "@bckzn.official", size: "normal" },
-          { image: "", alt: "Kalcer Jam 2026 #3", credit: "@bonaventurafajar", size: "normal" },
-          { image: "", alt: "Kalcer Jam 2026 #4", credit: "@bckzn.official", size: "wide" },
-          { image: "", alt: "Kalcer Jam 2026 #5", credit: "@bonaventurafajar", size: "tall" },
-          { image: "", alt: "Kalcer Jam 2026 #6", credit: "@bckzn.official", size: "normal" },
-          { image: "", alt: "Kalcer Jam 2026 #7", credit: "@bonaventurafajar", size: "normal" },
-          { image: "", alt: "Kalcer Jam 2026 #8", credit: "@bckzn.official", size: "normal" },
-          { image: "", alt: "Kalcer Jam 2026 #9", credit: "@bonaventurafajar", size: "wide" },
-          { image: "", alt: "Kalcer Jam 2026 #10", credit: "@bckzn.official", size: "normal" },
+          { image: "/img/2026/airfreeze.webp", alt: "Kalcer Jam 2026: air freeze", credit: "@bonaventurafajar", size: "wide" },
+          { image: "/img/2026/floor-judges.webp", alt: "Kalcer Jam 2026: floor work in front of the judges", credit: "@bonaventurafajar", size: "tall" },
+          { image: "/img/2026/night.webp", alt: "Kalcer Jam 2026: night session", credit: "@bckzn.official", size: "normal" },
+          { image: "/img/2026/circle.webp", alt: "Kalcer Jam 2026: the circle", credit: "@bonaventurafajar", size: "wide" },
+          { image: "/img/2026/headstand.webp", alt: "Kalcer Jam 2026: headstand", credit: "@bonaventurafajar", size: "tall" },
+          { image: "/img/2026/freeze-2.webp", alt: "Kalcer Jam 2026: freeze", credit: "@bckzn.official", size: "normal" },
+          { image: "/img/2026/kids.webp", alt: "Kalcer Jam 2026: the kids get a round", credit: "@bonaventurafajar", size: "wide" },
+          { image: "/img/2026/handstand.webp", alt: "Kalcer Jam 2026: handstand", credit: "@bckzn.official", size: "normal" },
+          { image: "/img/2026/footwork.webp", alt: "Kalcer Jam 2026: footwork", credit: "@bckzn.official", size: "normal" },
+          { image: "/img/2026/callout.webp", alt: "Kalcer Jam 2026: call-out", credit: "@bonaventurafajar", size: "wide" },
+          { image: "/img/2026/mcs.webp", alt: "Kalcer Jam 2026: the MCs", credit: "@bckzn.official", size: "wide" },
+          { image: "/img/2026/crew-huddle.webp", alt: "Kalcer Jam 2026: crew huddle", credit: "@bonaventurafajar", size: "wide" },
         ],
       },
-      { year: "2025", photos: [] as { image: string; alt: string; credit: string; size: string }[] },
+      {
+        year: "2025",
+        photos: [
+          { image: "/img/2025/crew-night.webp", alt: "Kalcer Jam 2025: the whole jam under the neon", credit: "", size: "tall" },
+          { image: "/img/2025/airfreeze.webp", alt: "Kalcer Jam 2025: air freeze", credit: "", size: "tall" },
+          { image: "/img/2025/stained-glass.webp", alt: "Kalcer Jam 2025: toprock under the stained glass", credit: "", size: "tall" },
+          { image: "/img/2025/judges.webp", alt: "Kalcer Jam 2025: the judges", credit: "", size: "tall" },
+          { image: "/img/2025/crew.webp", alt: "Kalcer Jam 2025: the crew", credit: "", size: "normal" },
+          { image: "/img/2025/dj.webp", alt: "Kalcer Jam 2025: on the decks", credit: "", size: "normal" },
+          { image: "/img/2025/freeze.webp", alt: "Kalcer Jam 2025: freeze", credit: "", size: "tall" },
+          { image: "/img/2025/anak-kalcer.webp", alt: "Kalcer Jam 2025: Anak Kalcer", credit: "", size: "tall" },
+          { image: "/img/2025/winners.webp", alt: "Kalcer Jam 2025: the winners", credit: "", size: "normal" },
+          { image: "/img/2025/crowd.webp", alt: "Kalcer Jam 2025: the crowd", credit: "", size: "normal" },
+        ],
+      },
     ],
   },
 

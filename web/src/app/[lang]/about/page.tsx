@@ -1,6 +1,7 @@
 import { tx } from "@/lib/i18n";
 import { getLang, pageMeta } from "@/lib/meta";
 import { getContent } from "@/lib/cms";
+import { defaults } from "@/lib/content";
 import { AnakKalcer, PageHeader, Photo, SectionTag } from "@/components/bits";
 
 export const generateMetadata = ({ params }: PageProps<"/[lang]/about">) => pageMeta(params, "/about", "about");
@@ -9,6 +10,9 @@ export default async function About({ params }: PageProps<"/[lang]/about">) {
   const lang = await getLang(params);
   const a = (await getContent()).about;
   const x = (v: Parameters<typeof tx>[0]) => tx(v, lang);
+  // An empty photo saved in /admin falls back to the built-in one (crew matched by name).
+  const photo = a.photo || defaults.about.photo;
+  const crewPhoto = (m: { name: string; photo: string }) => m.photo || defaults.about.crew.find((d) => d.name === m.name)?.photo || "";
   return (
     <>
       <PageHeader kicker={x(a.kicker)} title={x(a.title)}>
@@ -21,7 +25,7 @@ export default async function About({ params }: PageProps<"/[lang]/about">) {
           {a.paragraphs.map((p, i) => <p key={i}>{x(p)}</p>)}
         </div>
         <div className="relative">
-          <Photo src={a.photo || undefined} alt={x(a.photoAlt)} credit={a.photoCredit} className="aspect-[4/3]" />
+          <Photo src={photo || undefined} alt={x(a.photoAlt)} credit={a.photoCredit} className="aspect-[4/3]" />
         </div>
       </section>
 
@@ -31,7 +35,7 @@ export default async function About({ params }: PageProps<"/[lang]/about">) {
         <div className="mt-10 grid gap-x-6 gap-y-10 sm:grid-cols-3">
           {a.crew.map((m, i) => (
             <div key={i}>
-              <Photo src={m.photo || undefined} alt={m.name} className="aspect-square" />
+              <Photo src={crewPhoto(m) || undefined} alt={m.name} className="aspect-square" />
               <p className="display pt-3 text-4xl">{m.name}</p>
             </div>
           ))}

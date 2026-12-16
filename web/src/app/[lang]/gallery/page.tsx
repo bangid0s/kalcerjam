@@ -21,7 +21,7 @@ export default async function Gallery({ params }: PageProps<"/[lang]/gallery">) 
       {years.map((y) => (
         <section key={y.year} id={`y${y.year}`} className="mx-auto mt-12 max-w-7xl scroll-mt-28 px-4 md:px-8">
           <h2 className="display text-3xl">{y.year}</h2>
-          <div className="mt-6 grid auto-rows-[9rem] grid-cols-2 gap-2 sm:auto-rows-[12rem] md:grid-cols-4">
+          <div className="mt-6 grid grid-flow-row-dense auto-rows-[9rem] grid-cols-2 gap-2 sm:auto-rows-[12rem] md:grid-cols-4">
             {y.photos.map((p, i) => (
               <Photo key={i} src={p.image || undefined} alt={p.alt} credit={p.credit} className={`${span[p.size] ?? ""} h-full`} />
             ))}
