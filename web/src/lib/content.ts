@@ -84,6 +84,8 @@ export const defaults = {
     account: t("Sign in", "Masuk"),
     rsvp: t("RSVP free", "RSVP gratis"),
     menu: t("Menu"),
+    more: t("More", "Lainnya"),
+    language: t("Language", "Bahasa"),
     close: t("Close", "Tutup"),
     presents: t("Anak Kalcer presents", "Anak Kalcer mempersembahkan"),
     venueSoon: t("Venue announced soon", "Venue segera diumumkan"),

@@ -39,13 +39,16 @@ export default async function RootLayout({ children, params }: LayoutProps<"/[la
   if (!isLang(lang)) notFound();
   const c = await getContent();
   const brand = resolveBrand(c.brand);
+  // Site paths are all lowercase; a link typed as "/Gallery" in /admin would 404, so normalise it.
+  const tidy = (items: typeof c.nav.main) => items.map((n) => (n.path.startsWith("/") ? { ...n, path: n.path.toLowerCase() } : n));
+  const nav = { main: tidy(c.nav.main), more: tidy(c.nav.more) };
   return (
     <html lang={lang} className={`${anton.variable} ${archivo.variable}`}>
       <body className="min-h-screen antialiased">
         <a href="#main" className="label sr-only z-[70] rounded-lg bg-kj px-4 py-3 text-ink focus:not-sr-only focus:fixed focus:left-3 focus:top-3">{tx(c.ui.skipToContent, lang)}</a>
-        <Nav lang={lang} nav={c.nav.main} navMore={c.nav.more} ui={c.ui} brand={brand} />
+        <Nav lang={lang} nav={nav.main} navMore={nav.more} ui={c.ui} brand={brand} />
         <main id="main">{children}</main>
-        <Footer lang={lang} c={c} brand={brand} />
+        <Footer lang={lang} c={{ ...c, nav }} brand={brand} />
         <BackToTop label={tx(c.ui.backToTop, lang)} />
       </body>
     </html>

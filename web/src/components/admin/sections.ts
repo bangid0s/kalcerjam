@@ -106,7 +106,7 @@ const OVERRIDE: Partial<Record<ContentKey, Group[]>> = {
     { id: "footer", title: "Footer", keys: ["footerCrew", "footerCopyright", "footerRight"] },
   ],
   ui: [
-    { id: "buttons", title: "Buttons & menu", keys: ["register", "account", "rsvp", "menu", "close"] },
+    { id: "buttons", title: "Buttons & menu", keys: ["register", "account", "rsvp", "menu", "more", "language", "close"] },
     { id: "hero", title: "Hero & countdown", keys: ["presents", "venueSoon", "countdown", "unitDays", "unitHours", "unitMinutes", "unitSeconds"] },
     { id: "misc", title: "Everywhere else", keys: ["allCategories", "free", "day", "soon", "footerLine", "vs", "seeAllPhotos", "mapTitle", "mapPin", "streamTitle"] },
     { id: "a11y", title: "Screen readers & small controls", keys: ["skipToContent", "home", "switchLanguage", "pauseVideo", "playVideo", "backToTop"] },
