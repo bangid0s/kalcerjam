@@ -25,6 +25,8 @@ export type Site = {
   googleLogin: boolean;
   categories: { slug: string; name: string; day: number; unit: T; prize: T; eligibility: T }[];
   days: { n: number; date: string; title: T; rundown: { time: string; what: T }[] }[];
+  /** Logo & brand from /admin (fallbacks already applied). */
+  brand: { name: string; logo: string; logoOnLight: string; logoOnLightFilter: boolean };
 };
 
 type View = Role;
@@ -55,7 +57,7 @@ export function MeApp({ site }: { site: Site }) {
   const t = tr(lang);
 
   if (session === undefined) return <Center>{t("loading")}</Center>;
-  if (!session) return <Login lang={lang} setLang={setLang} google={site.googleLogin} />;
+  if (!session) return <Login lang={lang} setLang={setLang} google={site.googleLogin} brand={site.brand} />;
   return <Signed key={session.user.id} session={session} site={site} lang={lang} setLang={setLang} />;
 }
 
@@ -124,7 +126,7 @@ function Signed({ session, site, lang, setLang }: { session: Session; site: Site
         <div className="mx-auto flex max-w-6xl flex-wrap items-center gap-x-4 gap-y-2 px-4 py-3">
           <Link href="/" aria-label={t("backToSite")}>
             {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img src="/brand/kj-letters.webp" alt="Kalcer Jam" className="w-24" />
+            <img src={site.brand.logo} alt={site.brand.name} className="max-h-10 w-24 object-contain" />
           </Link>
           <span className="rounded-full bg-kj px-2.5 py-0.5 text-xs font-bold text-ink">{VIEW_LABEL[current]}</span>
           {views.length > 0 && (
@@ -185,7 +187,7 @@ function Center({ children }: { children: React.ReactNode }) {
 /** Instagram, Facebook, TikTok and LINE open links in their own browser, where email sign-in links land in another app. */
 const inAppBrowser = () => typeof navigator !== "undefined" && /Instagram|FBAN|FBAV|FB_IAB|musical_ly|TikTok|BytedanceWebview|Line\//i.test(navigator.userAgent);
 
-function Login({ lang, setLang, google }: { lang: Lang; setLang: (l: Lang) => void; google: boolean }) {
+function Login({ lang, setLang, google, brand }: { lang: Lang; setLang: (l: Lang) => void; google: boolean; brand: Site["brand"] }) {
   const t = tr(lang);
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -234,7 +236,7 @@ function Login({ lang, setLang, google }: { lang: Lang; setLang: (l: Lang) => vo
       <div className="paper w-full max-w-sm p-8">
         <div className="flex items-start justify-between">
           {/* eslint-disable-next-line @next/next/no-img-element */}
-          <Link href="/"><img src="/brand/kj-letters.webp" alt="Kalcer Jam" className="w-32 brightness-0" /></Link>
+          <Link href="/"><img src={brand.logoOnLight} alt={brand.name} className={`max-h-14 w-32 object-contain ${brand.logoOnLightFilter ? "brightness-0" : ""}`} /></Link>
           <button onClick={() => setLang(lang === "en" ? "id" : "en")} className="label rounded-full border-2 border-ink px-2.5 py-1">{lang === "en" ? "ID" : "EN"}</button>
         </div>
         {invite && (

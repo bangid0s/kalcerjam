@@ -3,20 +3,22 @@ import { href, tx } from "@/lib/i18n";
 import { getLang, pageMeta } from "@/lib/meta";
 import { getContent } from "@/lib/cms";
 import { defaults } from "@/lib/content";
-import { AnakKalcer, PageHeader, Photo, SectionTag } from "@/components/bits";
+import { CrewLogo, PageHeader, Photo, SectionTag } from "@/components/bits";
+import { resolveBrand } from "@/lib/brand";
 
 export const generateMetadata = ({ params }: PageProps<"/[lang]/about">) => pageMeta(params, "/about", "about");
 
 export default async function About({ params }: PageProps<"/[lang]/about">) {
   const lang = await getLang(params);
-  const { about: a, gallery } = await getContent();
+  const { about: a, gallery, ui, brand: rawBrand } = await getContent();
+  const brand = resolveBrand(rawBrand);
   const x = (v: Parameters<typeof tx>[0]) => tx(v, lang);
   // An empty photo saved in /admin falls back to the built-in one (crew matched by name).
   const photo = a.photo || defaults.about.photo;
   const crewPhoto = (m: { name: string; photo: string }) => m.photo || defaults.about.crew.find((d) => d.name === m.name)?.photo || "";
   // Each timeline year shows a few photos from that year's gallery, linking to it.
   const yearPhotos = (year: string) => gallery.years.find((y) => y.year === year)?.photos.filter((p) => p.image) ?? [];
-  const more = { en: (n: number) => `See all ${n} photos`, id: (n: number) => `Lihat semua ${n} foto` }[lang];
+  const more = (n: number) => x(ui.seeAllPhotos).replace("{n}", String(n));
   return (
     <>
       <PageHeader kicker={x(a.kicker)} title={x(a.title)}>
@@ -35,7 +37,7 @@ export default async function About({ params }: PageProps<"/[lang]/about">) {
 
       <section className="mx-auto mt-24 max-w-7xl px-4 md:mt-32 md:px-8">
         <SectionTag>{x(a.crewTag)}</SectionTag>
-        <AnakKalcer className="mt-10 w-40 md:w-52" />
+        <CrewLogo src={brand.crewLogo} alt={brand.organizer} className="mt-10 w-40 md:w-52" />
         <div className="mt-10 grid gap-x-6 gap-y-10 sm:grid-cols-3">
           {a.crew.map((m, i) => (
             <div key={i}>
@@ -62,7 +64,7 @@ export default async function About({ params }: PageProps<"/[lang]/about">) {
                       <Photo key={j} src={p.image} alt={p.alt} className={`aspect-square transition-opacity group-hover:opacity-90 ${j === 3 ? "max-sm:hidden" : ""}`} />
                     ))}
                   </div>
-                  <span className="label mt-3 inline-block text-ink underline-offset-4 group-hover:underline">{more(yearPhotos(h.year).length)} →</span>
+                  <span className="label mt-3 inline-flex items-center gap-1.5 text-ink underline-offset-4 group-hover:underline">{more(yearPhotos(h.year).length)} <span aria-hidden className="transition-transform group-hover:translate-x-1">→</span></span>
                 </Link>
               )}
             </li>

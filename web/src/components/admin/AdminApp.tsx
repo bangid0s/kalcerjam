@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import type { Session } from "@supabase/supabase-js";
 import { contentKeys, defaults, type ContentKey } from "@/lib/content";
 import { mergeDeep } from "@/lib/merge";
@@ -23,7 +23,21 @@ const store = {
   set(k: string, v: unknown) { try { if (v === undefined) localStorage.removeItem(k); else localStorage.setItem(k, JSON.stringify(v)); } catch {} },
 };
 
-export function AdminApp() {
+type BrandLogo = { logo: string; logoOnLight: string; logoOnLightFilter: boolean };
+const BrandCtx = createContext<BrandLogo>({ logo: "/brand/kj-letters.webp", logoOnLight: "/brand/kj-letters.webp", logoOnLightFilter: true });
+
+/** Logo on a dark (ink) background, or on a light one. */
+function BrandImg({ light = false, alt = "Kalcer Jam", className = "" }: { light?: boolean; alt?: string; className?: string }) {
+  const b = useContext(BrandCtx);
+  // eslint-disable-next-line @next/next/no-img-element -- CMS image from any host
+  return <img src={light ? b.logoOnLight : b.logo} alt={alt} className={`object-contain ${light && b.logoOnLightFilter ? "brightness-0" : ""} ${className}`} />;
+}
+
+export function AdminApp(brand: BrandLogo) {
+  return <BrandCtx.Provider value={brand}><AdminRoot /></BrandCtx.Provider>;
+}
+
+function AdminRoot() {
   return (
     <Toaster>
       <ConfirmHost>
@@ -74,8 +88,7 @@ function Splash({ children }: { children: ReactNode }) {
   return (
     <div className="grid min-h-screen place-items-center bg-ink text-paper">
       <div className="flex flex-col items-center gap-4">
-        {/* eslint-disable-next-line @next/next/no-img-element */}
-        <img src="/brand/kj-letters.webp" alt="Kalcer Jam" className="w-28 animate-pulse" />
+        <BrandImg className="w-28 animate-pulse" />
         <p className="text-sm text-paper/60">{children}</p>
       </div>
     </div>
@@ -100,15 +113,13 @@ function Login() {
   return (
     <div className="grid min-h-screen lg:grid-cols-[1.1fr_1fr]">
       <div className="relative hidden overflow-hidden bg-kj p-12 lg:flex lg:flex-col lg:justify-between">
-        {/* eslint-disable-next-line @next/next/no-img-element */}
-        <img src="/brand/kj-letters.webp" alt="" className="w-44 brightness-0" />
+        <BrandImg light alt="" className="max-h-24 w-44" />
         <p className="display max-w-lg text-[clamp(4rem,8vw,8rem)]">Site editor</p>
         <p className="max-w-sm text-sm font-semibold">Every word, photo and date on kalcerjam.com lives here. Changes go live the moment you save.</p>
       </div>
       <div className="grid place-items-center bg-paper p-6">
         <form onSubmit={submit} className="w-full max-w-sm">
-          {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img src="/brand/kj-letters.webp" alt="Kalcer Jam" className="mb-8 w-32 brightness-0 lg:hidden" />
+          <BrandImg light className="mb-8 max-h-16 w-32 lg:hidden" />
           <h1 className="display text-5xl">Sign in</h1>
           <p className="mt-2 text-sm text-ink/60">Super admin accounts only.</p>
           <div className="mt-8 space-y-4">
@@ -378,8 +389,7 @@ function Sidebar({ open, view, go, drafts, email, mod, rsvpCount, onClose, onSea
     <aside className={`${open ? "translate-x-0" : "-translate-x-full"} kj-scroll fixed inset-y-0 left-0 z-50 flex w-[17rem] flex-col overflow-y-auto bg-ink text-paper transition-transform lg:sticky lg:top-0 lg:z-0 lg:h-screen lg:w-auto lg:translate-x-0`}>
       <div className="flex items-center justify-between px-5 pb-2 pt-5">
         <div>
-          {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img src="/brand/kj-letters.webp" alt="Kalcer Jam" className="w-24" />
+          <BrandImg className="max-h-10 w-24" />
           <p className="mt-1 text-xs font-semibold text-paper/45">Site editor</p>
         </div>
         <button className="grid h-9 w-9 place-items-center rounded-lg hover:bg-paper/10 lg:hidden" onClick={onClose} aria-label="Close menu"><Icon name="x" /></button>

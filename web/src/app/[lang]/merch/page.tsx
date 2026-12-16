@@ -23,11 +23,11 @@ export default async function Merch({ params }: PageProps<"/[lang]/merch">) {
                 <h2 className="display text-3xl">{it.name}</h2>
                 <span className="label">{it.price}</span>
               </div>
-              {x(it.badge) && <span className="label absolute left-2 top-2 bg-kj px-2 py-1 text-ink">{x(it.badge)}</span>}
+              {x(it.badge) && <span className="label absolute left-2 top-2 rounded-full bg-kj px-2.5 py-1 text-ink">{x(it.badge)}</span>}
             </>
           );
           return it.url ? (
-            <a key={i} href={it.url} target="_blank" rel="noreferrer" className="relative block hover:opacity-80">{body}</a>
+            <a key={i} href={it.url} target="_blank" rel="noreferrer" className="group relative block rounded-xl transition-transform duration-200 hover:-translate-y-1">{body}</a>
           ) : (
             <article key={i} className="relative">{body}</article>
           );

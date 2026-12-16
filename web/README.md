@@ -43,6 +43,8 @@ All site copy lives in Supabase (project **KalcerJam**) and is edited at **`/adm
 - Saving in `/admin` refreshes the live site right away. "Reset to default" deletes the section's row.
 - Spectator RSVPs are saved to `kj_rsvp` (only while **Event settings → Rsvp open** is on) and can be viewed or exported as CSV in `/admin`.
 - Images upload to the public `kj-media` storage bucket.
+- **Logo & brand** (`brand` section): main logo, an optional dark logo for light backgrounds, the hero logo and the big year behind it, the organizer (Anak Kalcer) mark, the browser-tab icon and the link-preview image. They apply to the public site, `/dashboard`, `/admin` and `/screen`. Clearing an image field falls back to the built-in file in `public/brand/`, so the site never shows a broken logo.
+- **Shared labels** also hold the small screen-reader and control texts (skip link, language switch, video pause, back to top), so nothing visible or read aloud is hardcoded.
 - Schema and security rules: `supabase/migrations/`.
 
 ### Setting up a new Supabase project

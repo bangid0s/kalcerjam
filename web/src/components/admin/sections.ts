@@ -8,9 +8,10 @@ export type Path = (string | number)[];
 export type SectionMeta = { label: string; group: "Site" | "Pages"; icon: IconName; preview: string; hint?: string };
 
 export const SECTIONS: Record<ContentKey, SectionMeta> = {
+  brand: { label: "Logo & brand", group: "Site", icon: "sparkle", preview: "/", hint: "Logo, hero logo, organizer mark, browser-tab icon and link-preview image. Empty image fields fall back to the built-in files." },
   settings: { label: "Event settings", group: "Site", icon: "settings", preview: "/", hint: "Dates, city, fees, contacts, sign-up switches, footer and search defaults." },
   nav: { label: "Navigation", group: "Site", icon: "menu", preview: "/", hint: "Main is the top menu. More holds the extra links in the mobile menu and footer." },
-  ui: { label: "Shared labels", group: "Site", icon: "text", preview: "/", hint: "Small bits of copy reused on every page: buttons, countdown units, footer line." },
+  ui: { label: "Shared labels", group: "Site", icon: "text", preview: "/", hint: "Small bits of copy reused on every page: buttons, countdown units, footer line, screen-reader labels." },
   home: { label: "Home", group: "Pages", icon: "overview", preview: "/", hint: "The landing page, top to bottom." },
   event: { label: "Event", group: "Pages", icon: "calendar", preview: "/2027", hint: "Schedule and venue. Each day's number also groups the categories with the same Day." },
   categories: { label: "Categories", group: "Pages", icon: "trophy", preview: "/2027/categories" },
@@ -40,7 +41,9 @@ export function humanize(key: string) {
 const KEY_LABEL: Record<string, string> = {
   meta: "Search & sharing", q: "Question", a: "Answer", n: "Day number", feeIdr: "Fee (IDR)", feeUsd: "Fee (USD)", feeShort: "Fee, short",
   nowA: "Dancer A", nowB: "Dancer B", rsvpOpen: "RSVP form open", googleLogin: "Google sign-in", siteTitle: "Site title",
-  siteDescription: "Site description", list: "Categories", fightTitle1: "Title, line 1", fightTitle2: "Title, line 2", url: "Link", ctaEmailSubject: "Email subject",
+  siteDescription: "Site description", list: "Categories", lightLogo: "Logo for light backgrounds", heroLogo: "Hero logo", heroLogoBlack: "Hero logo in black",
+  heroYear: "Big year in the banner", crewLogo: "Organizer logo", faviconImage: "Browser-tab icon", shareImage: "Link preview image", eventName: "Event name", name: "Brand name",
+  mapPin: "Map pin label", seeAllPhotos: "“See all photos” link", fightTitle1: "Title, line 1", fightTitle2: "Title, line 2", url: "Link", ctaEmailSubject: "Email subject",
 };
 export const labelFor = (k: string) => KEY_LABEL[k] ?? humanize(k);
 
@@ -87,6 +90,13 @@ const PREFIX_TITLE: Record<string, string> = {
 
 /** Hand-made groups where key prefixes don't tell the story. */
 const OVERRIDE: Partial<Record<ContentKey, Group[]>> = {
+  brand: [
+    { id: "logo", title: "Logo", keys: ["logo", "lightLogo"] },
+    { id: "hero", title: "Home banner", keys: ["heroLogo", "heroLogoBlack", "heroYear"] },
+    { id: "crew", title: "Organizer", keys: ["organizer", "crewLogo"] },
+    { id: "icons", title: "Browser tab & link previews", keys: ["faviconImage", "shareImage"] },
+    { id: "names", title: "Names", keys: ["name", "eventName"] },
+  ],
   settings: [
     { id: "when", title: "When & where", keys: ["start", "startDate", "endDate", "dates", "city", "venueName"] },
     { id: "fees", title: "Fees", keys: ["feeIdr", "feeShort", "feeUsd"] },
@@ -98,7 +108,8 @@ const OVERRIDE: Partial<Record<ContentKey, Group[]>> = {
   ui: [
     { id: "buttons", title: "Buttons & menu", keys: ["register", "account", "rsvp", "menu", "close"] },
     { id: "hero", title: "Hero & countdown", keys: ["presents", "venueSoon", "countdown", "unitDays", "unitHours", "unitMinutes", "unitSeconds"] },
-    { id: "misc", title: "Everywhere else", keys: ["allCategories", "free", "day", "soon", "footerLine"] },
+    { id: "misc", title: "Everywhere else", keys: ["allCategories", "free", "day", "soon", "footerLine", "vs", "seeAllPhotos", "mapTitle", "mapPin", "streamTitle"] },
+    { id: "a11y", title: "Screen readers & small controls", keys: ["skipToContent", "home", "switchLanguage", "pauseVideo", "playVideo", "backToTop"] },
   ],
   nav: [
     { id: "main", title: "Main menu", keys: ["main"] },

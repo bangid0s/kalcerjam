@@ -2,8 +2,9 @@ import Link from "next/link";
 import { href, tx } from "@/lib/i18n";
 import { getLang } from "@/lib/meta";
 import { getContent } from "@/lib/cms";
-import { SectionTag, SponsorLogo } from "@/components/bits";
-import { Countdown, HeroVideo } from "@/components/client";
+import { Ico, SectionTag, SponsorLogo } from "@/components/bits";
+import { Countdown, HeroBackdrop } from "@/components/client";
+import { resolveBrand } from "@/lib/brand";
 import { youtubeId, youtubeBackgroundSrc, youtubeStart } from "@/lib/youtube";
 
 const section = "mx-auto mt-24 max-w-7xl px-4 md:mt-32 md:px-8";
@@ -11,36 +12,19 @@ const h2 = "display mt-6 text-[clamp(3rem,9vw,7rem)]";
 const card = "rounded-2xl p-6 md:p-10";
 
 /** Full-bleed image and/or muted looping YouTube video behind the hero, tinted with Kalcer green. */
-function HeroMedia({ image, video, videoStart, overlay }: { image: string; video: string; videoStart: number; overlay: number }) {
+function HeroMedia({ image, video, videoStart, overlay, labels }: { image: string; video: string; videoStart: number; overlay: number; labels: { pause: string; play: string } }) {
   const id = youtubeId(video);
   // Start time: the admin field wins; otherwise the link's own ?t=34.
   const start = Number.isFinite(videoStart) && videoStart > 0 ? Math.floor(videoStart) : youtubeStart(video);
   if (!id && !image) return null;
   const tint = Math.min(100, Math.max(0, Number.isFinite(overlay) ? overlay : 60)) / 100;
-  return (
-    <div aria-hidden className="pointer-events-none absolute inset-0 -z-10 overflow-hidden [container-type:size]">
-      {image && (
-        /* eslint-disable-next-line @next/next/no-img-element -- CMS URL from any host */
-        <img src={image} alt="" fetchPriority="high" className="absolute inset-0 h-full w-full object-cover" />
-      )}
-      {id && (
-        // Sized to cover the box at 16:9 whatever its shape, like object-fit: cover. Hidden for
-        // reduced-motion visitors, who get the still image instead.
-        <HeroVideo
-          src={youtubeBackgroundSrc(id, start)}
-          start={start}
-          className="absolute left-1/2 top-1/2 h-[max(100cqh,56.25cqw)] w-[max(100cqw,177.78cqh)] -translate-x-1/2 -translate-y-1/2 border-0 motion-reduce:hidden"
-        />
-      )}
-      <div className="absolute inset-0 bg-kj" style={{ opacity: tint }} />
-    </div>
-  );
+  return <HeroBackdrop image={image} video={id ? youtubeBackgroundSrc(id, start) : ""} start={start} tint={tint} labels={labels} />;
 }
 
 function Arrow() {
   return (
     <span aria-hidden className="grid h-10 w-10 shrink-0 place-items-center rounded-full border border-current transition-colors group-hover:border-kj group-hover:bg-kj group-hover:text-ink">
-      <svg viewBox="0 0 24 24" className="h-4 w-4" fill="none" stroke="currentColor" strokeWidth="2"><path d="M5 12h14M13 6l6 6-6 6" /></svg>
+      <Ico name="arrow" className="h-4 w-4" />
     </span>
   );
 }
@@ -49,6 +33,7 @@ export default async function Home({ params }: PageProps<"/[lang]">) {
   const lang = await getLang(params);
   const c = await getContent();
   const { settings: s, home: h, ui } = c;
+  const brand = resolveBrand(c.brand);
   const x = (v: Parameters<typeof tx>[0]) => tx(v, lang);
   const days = c.event.days;
   const homeLogos = c.sponsors.tiers.filter((t) => t.showOnHome).flatMap((t) => t.logos);
@@ -56,13 +41,13 @@ export default async function Home({ params }: PageProps<"/[lang]">) {
   const jsonLd = {
     "@context": "https://schema.org",
     "@type": "Event",
-    name: "Kalcer Jam 2027",
+    name: brand.eventName,
     startDate: s.startDate,
     endDate: s.endDate,
     eventAttendanceMode: "https://schema.org/OfflineEventAttendanceMode",
     eventStatus: "https://schema.org/EventScheduled",
     location: { "@type": "Place", name: s.venueName, address: { "@type": "PostalAddress", addressLocality: "Semarang", addressCountry: "ID" } },
-    organizer: { "@type": "Organization", name: "Anak Kalcer", url: "https://kalcerjam.site" },
+    organizer: { "@type": "Organization", name: brand.organizer, url: "https://kalcerjam.site" },
     isAccessibleForFree: true,
   };
 
@@ -72,19 +57,20 @@ export default async function Home({ params }: PageProps<"/[lang]">) {
 
       {/* ───── HERO: event banner. Steps left, logo over the year, info panel along the bottom. ───── */}
       <section className="relative isolate overflow-hidden bg-kj pt-24 md:pt-28">
-        <HeroMedia image={h.hero.image} video={h.hero.video} videoStart={h.hero.videoStart} overlay={h.hero.overlay} />
-        <div className="mx-auto flex max-w-7xl flex-col gap-10 px-4 pb-6 md:px-8 md:pb-10 lg:block">
+        <HeroMedia image={h.hero.image} video={h.hero.video} videoStart={h.hero.videoStart} overlay={h.hero.overlay} labels={{ pause: x(ui.pauseVideo), play: x(ui.playVideo) }} />
+        <div className={`mx-auto flex max-w-7xl flex-col gap-10 px-4 md:px-8 lg:block ${youtubeId(h.hero.video) ? "pb-16 md:pb-20" : "pb-6 md:pb-10"}`}>
           <div className="contents lg:grid lg:grid-cols-[16rem_1fr] lg:gap-12">
             <div className="lg:col-start-2 lg:row-start-1">
               <div className="flex items-center justify-end gap-3">
                 <p className="label text-right">{x(ui.presents)}</p>
                 <span aria-hidden className="h-9 w-[4.5rem] [background:repeating-conic-gradient(var(--color-ink)_0_25%,transparent_0_50%)_0_0/18px_18px]" />
               </div>
-              <p aria-hidden className="display mt-2 select-none text-center text-[clamp(8rem,34vw,26rem)] leading-[.82] text-white">2027</p>
-              <h1 className="relative -mt-[20%]">
-                <span className="sr-only">Kalcer Jam 2027</span>
-                {/* eslint-disable-next-line @next/next/no-img-element -- transparent art, already sized */}
-                <img src="/brand/kj-letters.webp" alt="" width={900} height={375} fetchPriority="high" className="block h-auto w-full brightness-0 [mask-image:linear-gradient(#000_78%,transparent)]" />
+              {brand.heroYear && <p aria-hidden className="display mt-2 select-none text-center text-[clamp(8rem,34vw,26rem)] leading-[.82] text-white">{brand.heroYear}</p>}
+              <h1 className={`relative ${brand.heroYear ? "-mt-[20%]" : "mt-6"}`}>
+                <span className="sr-only">{brand.eventName}</span>
+                {/* eslint-disable-next-line @next/next/no-img-element -- CMS image from any host, transparent art */}
+                <img src={brand.heroLogo} alt="" width={900} height={375} fetchPriority="high"
+                  className={`block h-auto max-h-[70vh] w-full object-contain ${brand.heroLogoBlack ? "brightness-0" : ""} ${brand.heroYear ? "[mask-image:linear-gradient(#000_78%,transparent)]" : ""}`} />
               </h1>
             </div>
 
@@ -94,7 +80,7 @@ export default async function Home({ params }: PageProps<"/[lang]">) {
                 {h.steps.map((st, i) => (
                   <li key={i} className="relative">
                     <span aria-hidden className="absolute -left-[1.4rem] top-1/2 h-2.5 w-2.5 -translate-y-1/2 rounded-full bg-ink" />
-                    <span className="label block rounded-md bg-white px-3 py-2.5">{x(st)}</span>
+                    <span className="label flex items-center gap-2 rounded-lg bg-white px-3 py-2.5 shadow-[0_1px_0_rgb(10_10_10/.08)]"><span className="display text-base text-ink/60">{String(i + 1).padStart(2, "0")}</span>{x(st)}</span>
                   </li>
                 ))}
               </ol>

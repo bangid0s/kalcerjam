@@ -22,6 +22,22 @@ export type Category = {
 export type PageMeta = { title: T; description: T };
 
 export const defaults = {
+  // Logos and brand art. Every image here can be swapped in /admin → Logo & brand; an empty
+  // field falls back to the built-in file, so the site never shows a broken logo.
+  brand: {
+    name: "Kalcer Jam",
+    eventName: "Kalcer Jam 2027",
+    organizer: "Anak Kalcer",
+    logo: "/brand/kj-letters.webp", // header, footer, sign-in screens, dashboards, big screen
+    lightLogo: "", // optional dark version for light backgrounds; empty = the main logo turned black
+    heroLogo: "", // big logo in the home banner; empty = the main logo
+    heroLogoBlack: true, // draw the hero logo in solid black over the lime banner
+    heroYear: "2027", // the huge number behind the hero logo; empty hides it
+    crewLogo: "/brand/anak-kalcer.webp", // organizer mark in the footer and on About
+    faviconImage: "", // browser-tab icon (square PNG, 512×512); empty = built-in icon
+    shareImage: "", // link preview on WhatsApp, Instagram, X (1200×630); empty = generated card
+  },
+
   settings: {
     start: "2027-07-16T10:00:00+07:00", // countdown target, WIB
     startDate: "2027-07-16",
@@ -81,6 +97,17 @@ export const defaults = {
     day: t("Day", "Hari"),
     soon: t("Soon", "Segera"),
     footerLine: t("Built by the scene, for the scene.", "Dibangun oleh skena, untuk skena."),
+    skipToContent: t("Skip to content", "Langsung ke konten"),
+    home: t("Home", "Beranda"),
+    switchLanguage: t("Bahasa Indonesia", "English"),
+    vs: t("vs"),
+    seeAllPhotos: t("See all {n} photos", "Lihat semua {n} foto"),
+    mapTitle: t("Venue map", "Peta venue"),
+    mapPin: "KJ27",
+    streamTitle: t("Live stream", "Siaran langsung"),
+    pauseVideo: t("Pause background video", "Jeda video latar"),
+    playVideo: t("Play background video", "Putar video latar"),
+    backToTop: t("Back to top", "Kembali ke atas"),
   },
 
   home: {
