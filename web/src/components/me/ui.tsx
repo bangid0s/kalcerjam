@@ -27,7 +27,7 @@ export function Btn({ children, onClick, kind = "ink", disabled, type = "button"
     danger: "bg-stamp text-white hover:bg-ink",
   }[kind];
   return (
-    <button type={type} onClick={onClick} disabled={disabled} title={title} className={`rounded-full px-4 py-2 text-sm font-bold transition-colors disabled:cursor-not-allowed disabled:opacity-30 ${k} ${className}`}>
+    <button type={type} onClick={onClick} disabled={disabled} title={title} className={`inline-flex min-h-11 items-center justify-center gap-1.5 rounded-full px-4 py-2 text-sm font-bold transition-colors disabled:cursor-not-allowed disabled:opacity-30 ${k} ${className}`}>
       {children}
     </button>
   );

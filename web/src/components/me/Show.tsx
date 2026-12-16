@@ -42,26 +42,31 @@ export function Show({ openCategory }: { openCategory: (slug: string) => void })
   };
 
   return (
-    <div className="space-y-5 pb-10">
-      {note}
-      <OnStage d={d} live={live} busy={busy} autoNext={autoNext} setAutoNext={setAutoNext}
-        onDecide={(b, w, wo) => go(async () => { await decide(d, b, w, wo); await thenNext(b.category); })}
-        onExtra={(b) => go(() => extraRound(b))}
-        onNextHeat={(b) => go(async () => { await must(sb().from("kj_battles").update({ status: "done" }).eq("id", b.id)); await thenNext(b.category); })}
-        onOff={() => go(() => putOnStage(null))}
-        onCall={(b) => okToStage(d, b) && go(() => putOnStage(b))} />
-
-      <ScreenControl board={d.board} reload={reload} />
+    // Laptop: the stage control stays pinned on the left while the category list scrolls on the right.
+    // Phone: stage first, then categories, then the screen remote (set once, rarely touched).
+    <div className="grid gap-5 pb-10 lg:grid-cols-[minmax(0,1.1fr)_minmax(0,1fr)] lg:items-start">
+      <div className="space-y-4 lg:sticky lg:top-20">
+        {note}
+        <OnStage d={d} live={live} busy={busy} autoNext={autoNext} setAutoNext={setAutoNext}
+          onDecide={(b, w, wo) => go(async () => { await decide(d, b, w, wo); await thenNext(b.category); })}
+          onExtra={(b) => go(() => extraRound(b))}
+          onNextHeat={(b) => go(async () => { await must(sb().from("kj_battles").update({ status: "done" }).eq("id", b.id)); await thenNext(b.category); })}
+          onOff={() => go(() => putOnStage(null))}
+          onCall={(b) => okToStage(d, b) && go(() => putOnStage(b))} />
+        <div className="hidden lg:block"><ScreenControl board={d.board} reload={reload} /></div>
+      </div>
 
       <section>
         <h2 className="display mb-3 text-3xl">Categories</h2>
-        <div className="grid gap-3 md:grid-cols-2">
+        <div className="grid gap-3">
           {d.board.cats.map((c) => (
             <CategoryStep key={c.slug} d={d} cat={c} busy={busy} live={live} open={() => openCategory(c.slug)}
               act={(fn, ok) => go(fn, ok)} />
           ))}
         </div>
       </section>
+
+      <div className="lg:hidden"><ScreenControl board={d.board} reload={reload} /></div>
     </div>
   );
 }
