@@ -73,7 +73,7 @@ export function SponsorLogo({ name, logo, url, className = "" }: { name: string;
 }
 
 /** Small inline SVG icons for the public site (no emoji, no icon font). */
-export function Ico({ name, className = "h-5 w-5" }: { name: "menu" | "x" | "arrow" | "search" | "plus" | "pause" | "play" | "up" | "instagram" | "mail"; className?: string }) {
+export function Ico({ name, className = "h-5 w-5" }: { name: "menu" | "x" | "arrow" | "search" | "plus" | "pause" | "play" | "up" | "instagram" | "mail" | "down" | "user"; className?: string }) {
   const p: Record<typeof name, ReactNode> = {
     menu: <path d="M4 7h16M4 12h16M4 17h16" />,
     x: <path d="M6 6l12 12M18 6 6 18" />,
@@ -83,6 +83,8 @@ export function Ico({ name, className = "h-5 w-5" }: { name: "menu" | "x" | "arr
     pause: <path d="M9 6v12M15 6v12" />,
     play: <path d="M8 5.5v13l10.5-6.5z" />,
     up: <path d="M12 19V5M6 11l6-6 6 6" />,
+    down: <path d="m6 9 6 6 6-6" />,
+    user: <><circle cx="12" cy="8" r="4" /><path d="M4 20c1.5-3.5 4.5-5 8-5s6.5 1.5 8 5" /></>,
     instagram: <><rect x="3.5" y="3.5" width="17" height="17" rx="5" /><circle cx="12" cy="12" r="4" /><circle cx="17.2" cy="6.8" r=".6" fill="currentColor" /></>,
     mail: <><rect x="3" y="5" width="18" height="14" rx="2" /><path d="m3.5 6.5 8.5 6.5 8.5-6.5" /></>,
   };

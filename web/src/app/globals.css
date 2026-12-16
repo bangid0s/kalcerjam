@@ -67,6 +67,11 @@ html { scroll-behavior: smooth; scroll-padding-top: 6rem; -webkit-tap-highlight-
 /* Mobile menu: items rise in one after another (skipped for reduced motion by the rule above). */
 @keyframes kj-rise { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: none; } }
 .kj-menu:not([hidden]) .kj-menu-item { animation: kj-rise .32s cubic-bezier(.2, .8, .2, 1) both; }
+.kj-menu:not([hidden]) { animation: kj-fade .2s ease-out both; }
+@keyframes kj-fade { from { opacity: 0; } to { opacity: 1; } }
+/* Desktop "More" dropdown */
+@keyframes kj-drop { from { opacity: 0; transform: translateY(-6px) scale(.98); } to { opacity: 1; transform: none; } }
+.kj-drop:not([hidden]) { animation: kj-drop .18s cubic-bezier(.2, .8, .2, 1) both; transform-origin: top right; }
 
 /* ── /admin ─────────────────────────────────────────────────────────────── */
 @keyframes kj-pop { from { opacity: 0; transform: translateY(6px) scale(.98); } to { opacity: 1; transform: none; } }
