@@ -34,21 +34,21 @@ export default async function Categories({ params }: PageProps<"/[lang]/2027/cat
           </h2>
           <div className="mt-10 grid gap-x-12 gap-y-14 md:grid-cols-2 xl:grid-cols-3">
             {p.list.filter((cat) => cat.day === d.n).map((cat) => (
-              <article id={cat.slug} key={cat.slug} className="scroll-mt-28 border-t-2 border-ink pt-5">
+              <article id={cat.slug} key={cat.slug} className="scroll-mt-28 border-t-2 border-ink pt-5 target:rounded-b-xl target:bg-white target:px-4 target:pb-4">
                 <h3 className="display text-4xl">{cat.name}</h3>
                 <p className="mt-3 text-ink/75">{x(cat.blurb)}</p>
                 <dl className="mt-5">
                   {rows.map(([k, f]) => (
                     <div key={k} className="grid grid-cols-[5.5rem_1fr] gap-2 border-t border-ink/15 py-2.5 text-sm">
-                      <dt className="label text-ink/50">{k}</dt>
+                      <dt className="label text-ink/60">{k}</dt>
                       <dd>{f(cat)}</dd>
                     </div>
                   ))}
                 </dl>
                 <CategoryRoster slug={cat.slug} label={x(p.labelRegistered)} more={x(p.labelShowAll)} />
                 <div className="flex gap-6 border-t border-ink/15 pt-4">
-                  <Link href={href(lang, "/2027/rules")} className="label text-ink/75 hover:text-ink">{x(p.labelRules)}</Link>
-                  <Link href={href(lang, "/register")} className="label border-b-2 border-ink text-ink hover:opacity-60">{x(c.ui.register)}</Link>
+                  <Link href={href(lang, "/2027/rules")} className="label inline-flex min-h-11 items-center text-ink/75 transition-colors hover:text-ink">{x(p.labelRules)}</Link>
+                  <Link href={href(lang, "/register")} className="label inline-flex min-h-11 items-center text-ink underline decoration-2 underline-offset-4 transition-opacity hover:opacity-70">{x(c.ui.register)}</Link>
                 </div>
               </article>
             ))}

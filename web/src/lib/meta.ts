@@ -8,12 +8,14 @@ type MetaKey = { [K in keyof Awaited<ReturnType<typeof getContent>>]: Awaited<Re
 /** Per-page title/description (editable in /admin) with EN/ID alternates. */
 export async function pageMeta(params: Promise<{ lang: string }>, path: string, key: MetaKey): Promise<Metadata> {
   const lang = await getLang(params);
-  const { title, description } = (await getContent())[key].meta;
+  const c = await getContent();
+  const { title, description } = c[key].meta;
+  const event = c.brand.eventName || "Kalcer Jam 2027";
   return {
     title: title[lang],
     description: description[lang],
     alternates: { canonical: href(lang, path), languages: { en: href("en", path), id: href("id", path) } },
-    openGraph: { title: `${title[lang]} — Kalcer Jam 2027`, description: description[lang], locale: lang === "en" ? "en_US" : "id_ID" },
+    openGraph: { title: `${title[lang]} — ${event}`, description: description[lang], locale: lang === "en" ? "en_US" : "id_ID" },
   };
 }
 

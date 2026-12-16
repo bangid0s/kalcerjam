@@ -22,7 +22,7 @@ export default async function Lineup({ params }: PageProps<"/[lang]/2027/lineup"
                 <Photo src={p.photo || undefined} alt={p.name !== "TBA" ? p.name : `${x(g.group)} ${i + 1}`} className="aspect-[3/4]" />
                 <figcaption className="flex items-baseline justify-between gap-2 pt-3">
                   <span className="display text-3xl">{p.name}</span>
-                  <span className="label text-ink/50">{x(p.note)}</span>
+                  <span className="label text-ink/60">{x(p.note)}</span>
                 </figcaption>
               </figure>
             ))}

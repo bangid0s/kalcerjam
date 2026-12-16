@@ -8,12 +8,12 @@ export const generateMetadata = ({ params }: PageProps<"/[lang]/live">) => pageM
 
 export default async function Live({ params }: PageProps<"/[lang]/live">) {
   const lang = await getLang(params);
-  const l = (await getContent()).live;
+  const { live: l, ui } = await getContent();
   const x = (v: Parameters<typeof tx>[0]) => tx(v, lang);
 
   // Only render the player once a stream link is set in the CMS.
   const stream = l.streamUrl ? (
-    <iframe src={l.streamUrl} title="Live stream" className="mt-6 aspect-video w-full rounded-2xl border-0 bg-ink-2" allow="autoplay; encrypted-media; picture-in-picture" allowFullScreen />
+    <iframe src={l.streamUrl} title={x(ui.streamTitle)} className="mt-6 aspect-video w-full rounded-2xl border-0 bg-ink-2" allow="autoplay; encrypted-media; picture-in-picture" allowFullScreen />
   ) : null;
 
   // Shown until the team draws the first heat; then LiveBoard switches to real data.
@@ -26,15 +26,15 @@ export default async function Live({ params }: PageProps<"/[lang]/live">) {
             <p className="label flex items-center gap-2 text-stamp"><span className="inline-block h-2.5 w-2.5 animate-pulse rounded-full bg-stamp" />{x(l.nowLabel)} · {l.nowRound}</p>
             <div className="mt-4 grid grid-cols-[1fr_auto_1fr] items-center gap-3">
               <p className="display text-[clamp(2.2rem,7vw,4.5rem)]">{l.nowA}</p>
-              <p className="display text-2xl text-kj">vs</p>
+              <p className="display text-2xl text-kj">{x(ui.vs)}</p>
               <p className="display text-right text-[clamp(2.2rem,7vw,4.5rem)]">{l.nowB}</p>
             </div>
           </div>
           <div className="bg-ink-2 p-6">
-            <p className="label text-paper/50">{x(l.nextLabel)}</p>
+            <p className="label text-paper/60">{x(l.nextLabel)}</p>
             {l.next.map((m, i) => (
-              <p key={i} className={i === 0 ? "display mt-3 text-3xl" : "display mt-1 text-xl text-paper/50"}>
-                {m.a} <span className={i === 0 ? "text-kj" : ""}>vs</span> {m.b}
+              <p key={i} className={i === 0 ? "display mt-3 text-3xl" : "display mt-1 text-xl text-paper/60"}>
+                {m.a} <span className={i === 0 ? "text-kj" : ""}>{x(ui.vs)}</span> {m.b}
               </p>
             ))}
           </div>
@@ -42,7 +42,7 @@ export default async function Live({ params }: PageProps<"/[lang]/live">) {
         {stream}
       </section>
 
-      <p className="label mx-auto mt-10 max-w-7xl px-4 text-ink/50 md:px-8">{x(l.footnote)}</p>
+      <p className="label mx-auto mt-10 max-w-7xl px-4 text-ink/60 md:px-8">{x(l.footnote)}</p>
     </>
   );
 
@@ -51,7 +51,7 @@ export default async function Live({ params }: PageProps<"/[lang]/live">) {
       <PageHeader kicker={x(l.kicker)} title={x(l.title)} />
       <LiveBoard
         preview={preview}
-        copy={{ nowLabel: x(l.nowLabel), nextLabel: x(l.nextLabel), bracketsTag: x(l.bracketsTag), smokeTag: x(l.smokeTag), footnote: x(l.footnoteLive), stream }}
+        copy={{ vs: x(ui.vs), nowLabel: x(l.nowLabel), nextLabel: x(l.nextLabel), bracketsTag: x(l.bracketsTag), smokeTag: x(l.smokeTag), footnote: x(l.footnoteLive), stream }}
       />
     </>
   );

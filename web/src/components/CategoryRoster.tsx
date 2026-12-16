@@ -33,7 +33,7 @@ export function CategoryRoster({ slug, label, more }: { slug: string; label: str
   const shown = open ? rows : rows.slice(0, 8);
   return (
     <div className="border-t border-ink/15 py-3">
-      <p className="label text-ink/50">{label} · {rows.length}</p>
+      <p className="label text-ink/60">{label} · {rows.length}</p>
       <ul className="mt-2 flex flex-wrap gap-1.5">
         {shown.map((r) => <li key={r.id} title={[r.crew, r.city].filter(Boolean).join(" · ")} className="rounded-full bg-paper-2 px-2.5 py-0.5 text-sm">{r.label}</li>)}
       </ul>

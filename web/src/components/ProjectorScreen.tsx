@@ -117,7 +117,7 @@ const fit = (name: string, width: number, max: number): CSSProperties => ({
   fontSize: `min(${max}vh, ${(width / Math.max(name.length, 4) / 0.5).toFixed(2)}vw)`,
 });
 
-export function ProjectorScreen() {
+export function ProjectorScreen({ logo, logoOnLight, logoOnLightFilter, name }: { logo: string; logoOnLight: string; logoOnLightFilter: boolean; name: string }) {
   const { data: board } = useLive(loadPublicBoard, [], 3000);
   const clock = useClock();
   const flash = useWinnerFlash(board);
@@ -180,7 +180,7 @@ export function ProjectorScreen() {
       {view === "logo" ? (
         <section className="flex flex-1 flex-col items-center justify-center gap-[4vh] px-[6vw]">
           {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img src="/brand/kj-letters.webp" alt="Kalcer Jam" className={`kj-pop max-h-[55vh] w-[70vw] object-contain ${th.light ? "brightness-0" : ""}`} />
+          <img src={th.light ? logoOnLight : logo} alt={name} className={`kj-pop max-h-[55vh] w-[70vw] object-contain ${th.light && logoOnLightFilter ? "brightness-0" : ""}`} />
         </section>
       ) : live ? (
         <Stage key={live.id} board={board} live={live} th={th} />

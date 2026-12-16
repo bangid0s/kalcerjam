@@ -24,6 +24,16 @@ const isLinkKey = (k: string) => /(url|path|video|link)$/i.test(k);
 const isDateKey = (k: string) => /^(date|startDate|endDate)$/.test(k);
 
 const FIELD_HELP: Record<string, string> = {
+  logo: "Main logo: header, footer, sign-in screens, dashboards and the big screen. Transparent PNG/WebP or SVG works best. Empty = built-in logo.",
+  lightLogo: "Optional dark version for light backgrounds (sign-in, big screen in light mode). Empty = the main logo turned solid black.",
+  heroLogo: "The large logo in the home banner. Empty = the main logo.",
+  heroLogoBlack: "On: the hero logo is drawn in solid black over the lime banner. Turn off for a full-colour logo.",
+  heroYear: "The huge number behind the hero logo, e.g. 2027. Empty hides it.",
+  crewLogo: "Organizer mark in the footer and on the About page. Empty = built-in Anak Kalcer logo.",
+  faviconImage: "Icon in the browser tab and on phone home screens. Square PNG, 512×512. Empty = built-in icon.",
+  shareImage: "Picture shown when the site is shared on WhatsApp, Instagram, X. 1200×630. Empty = the generated card with dates and city.",
+  eventName: "Used in page titles (“Rules — Kalcer Jam 2027”) and search results.",
+  seeAllPhotos: "{n} is replaced by the number of photos.",
   start: "When the countdown hits zero. Format 2027-07-26T10:00:00+07:00 (WIB is +07:00).",
   dates: "How the dates read on the site, e.g. 26—27.07.2027",
   path: "A page on this site, e.g. /2027/rules",

@@ -35,7 +35,7 @@ export default async function Event({ params }: PageProps<"/[lang]/2027">) {
                 </li>
               ))}
             </ol>
-            {x(e.rundownNote) && <p className="label mt-4 text-ink/40">{x(e.rundownNote)}</p>}
+            {x(e.rundownNote) && <p className="label mt-4 text-ink/60">{x(e.rundownNote)}</p>}
           </article>
         ))}
       </section>
@@ -50,17 +50,17 @@ export default async function Event({ params }: PageProps<"/[lang]/2027">) {
             <Link href={href(lang, "/travel")} className="btn btn-ink mt-8">{x(e.travelCta)}</Link>
           </div>
           {e.venueMapUrl ? (
-            <iframe src={e.venueMapUrl} title="Venue map" className="aspect-[4/3] w-full rounded-xl border-0" loading="lazy" referrerPolicy="no-referrer-when-downgrade" />
+            <iframe src={e.venueMapUrl} title={x(c.ui.mapTitle)} className="aspect-[4/3] w-full rounded-xl border-0" loading="lazy" referrerPolicy="no-referrer-when-downgrade" />
           ) : (
             /* Map placeholder: drawn street grid until the venue map URL is set in /admin */
-            <div className="relative aspect-[4/3] overflow-hidden bg-paper-2" role="img" aria-label="Map placeholder">
+            <div className="relative aspect-[4/3] overflow-hidden rounded-xl bg-paper-2" role="img" aria-label={x(c.ui.mapTitle)}>
               <svg viewBox="0 0 400 300" className="absolute inset-0 h-full w-full text-ink/20" aria-hidden>
                 {Array.from({ length: 12 }, (_, i) => <line key={`h${i}`} x1="0" x2="400" y1={i * 28 + 8} y2={i * 28 - 20} stroke="currentColor" strokeWidth={i % 4 ? 1 : 4} />)}
                 {Array.from({ length: 14 }, (_, i) => <line key={`v${i}`} y1="0" y2="300" x1={i * 32} x2={i * 32 + 40} stroke="currentColor" strokeWidth={i % 5 ? 1 : 4} />)}
                 <path d="M0 220 C120 180 220 260 400 150" stroke="var(--color-kj)" strokeWidth="8" fill="none" opacity=".5" />
               </svg>
               <div className="absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-full">
-                <div className="display bg-kj px-3 py-1 text-xl text-ink">KJ27</div>
+                <div className="display rounded-md bg-kj px-3 py-1 text-xl text-ink">{c.ui.mapPin}</div>
                 <div className="mx-auto h-6 w-1 bg-kj" />
               </div>
             </div>
@@ -72,7 +72,7 @@ export default async function Event({ params }: PageProps<"/[lang]/2027">) {
         <SectionTag>{x(e.categoriesTag)}</SectionTag>
         <div className="mt-8 flex flex-wrap gap-3">
           {c.categories.list.map((cat) => (
-            <Link key={cat.slug} href={href(lang, `/2027/categories#${cat.slug}`)} className="display border border-ink/30 px-4 py-2.5 text-2xl hover:border-kj hover:bg-kj hover:text-ink">{cat.name}</Link>
+            <Link key={cat.slug} href={href(lang, `/2027/categories#${cat.slug}`)} className="display rounded-full border border-ink/30 px-5 py-2.5 text-2xl transition-colors duration-200 hover:border-kj hover:bg-kj hover:text-ink">{cat.name}</Link>
           ))}
         </div>
       </section>
