@@ -37,10 +37,10 @@ export const defaults = {
     rsvpOpen: false,
     googleLogin: false, // turn on once the Google provider is set up in Supabase Auth
     siteTitle: "Kalcer Jam 2027 — Semarang",
-    siteDescription: "Breaking & openstyle jam in Semarang, 26–27 July 2027. 7 to Smoke, 2vs2, Toprock, Footwork. Winners fly to the 6Kamenz Anniversary in Bangkok.",
-    footerCrew: "Anak Kalcer: Fird, Joker, Senor. × 6Kamenz",
+    siteDescription: "Breaking & openstyle jam in Semarang, 26–27 July 2027. 7 to Smoke, 2vs2, Toprock, Footwork. Prelims to finals over two days.",
+    footerCrew: "Anak Kalcer: Fird, Joker, Senor.",
     footerCopyright: "© 2027 Kalcer Jam",
-    footerRight: "Semarang to Bangkok",
+    footerRight: "Semarang, Jawa Tengah",
   },
 
   nav: {
@@ -88,6 +88,7 @@ export const defaults = {
     // the image shows while it loads, for visitors who prefer reduced motion, or alone if no video.
     hero: {
       video: "",
+      videoStart: 0, // seconds into the video to start (and loop back to); 0 = use ?t= from the link, if any
       image: "",
       overlay: 60, // % of Kalcer green laid over the media so the type stays readable
     },
@@ -97,7 +98,7 @@ export const defaults = {
     numbers: [
       { value: "8", label: t("Categories", "Kategori") },
       { value: "2", label: t("Days", "Hari") },
-      { value: "4", label: t("Seats to Bangkok", "Kursi ke Bangkok") },
+      { value: "Rp0", label: t("Spectator entry", "Tiket penonton") },
       { value: "Rp200K", label: t("One fee", "Satu biaya") },
     ],
     datesLabel: t("Dates", "Tanggal"),
@@ -112,20 +113,6 @@ export const defaults = {
     fightTag: t("The fight card", "Susunan battle"),
     fightTitle1: t("Two days.", "Dua hari."),
     fightTitle2: t("Eight floors.", "Delapan kategori."),
-    bangkokTag: t("Road to Bangkok"),
-    bangkokKicker: t("Boarding pass for the Main Event winners", "Boarding pass untuk pemenang Main Event"),
-    bangkokFrom: { code: "SRG", city: "Semarang" },
-    bangkokTo: { code: "BKK", city: "Bangkok" },
-    bangkokBody: t(
-      "Win 2vs2 Breaking, Toprock or Footwork and you fly to the 6Kamenz Anniversary in Bangkok. Four dancers. Four seats.",
-      "Juara 2vs2 Breaking, Toprock atau Footwork terbang ke 6Kamenz Anniversary di Bangkok. Empat dancer. Empat kursi.",
-    ),
-    bangkokStats: [
-      { label: t("Seats", "Kursi"), value: "04" },
-      { label: t("Gate"), value: "6K" },
-      { label: t("Class", "Kelas"), value: "Champ" },
-      { label: t("Date", "Tgl"), value: "27.07" },
-    ],
     smokeTag: t("7 to Smoke"),
     smokeTitle: t("First to seven wins.", "Siapa dulu tujuh menang."),
     smokeBody: t(
@@ -169,7 +156,7 @@ export const defaults = {
           { time: "11:00", what: t("Prelims") },
           { time: "15:00", what: t("Top 16 → Semi") },
           { time: "19:00", what: t("Finals") },
-          { time: "21:00", what: t("Road to Bangkok — winners announced") },
+          { time: "21:00", what: t("Awards — winners announced", "Penghargaan — pengumuman pemenang") },
         ],
       },
     ],
@@ -232,19 +219,19 @@ export const defaults = {
         slug: "2vs2-breaking", day: 2, name: "2vs2 Breaking",
         unit: t("Team of 2", "Tim 2 orang"), format: t("Prelims → Top 16 bracket", "Prelim → bracket Top 16"),
         eligibility: t("Both dancers registered; partner accepts the invite", "Kedua dancer terdaftar; partner menerima undangan"),
-        prize: t("Trip to 6Kamenz Anniversary, Bangkok", "Tiket ke 6Kamenz Anniversary, Bangkok"), slots: t("Open", "Terbuka"),
-        blurb: t("Bring your partner. Two winners fly to Bangkok.", "Bawa partnermu. Dua pemenang terbang ke Bangkok."),
+        prize: t("Lorem prize TBA", "Hadiah menyusul"), slots: t("Open", "Terbuka"),
+        blurb: t("Bring your partner. Two dancers, one team.", "Bawa partnermu. Dua dancer, satu tim."),
       },
       {
         slug: "toprock", day: 2, name: "Toprock",
         unit: t("Solo"), format: t("Prelims → Top 16 bracket", "Prelim → bracket Top 16"), eligibility: t("Open to all", "Terbuka untuk semua"),
-        prize: t("Trip to 6Kamenz Anniversary, Bangkok", "Tiket ke 6Kamenz Anniversary, Bangkok"), slots: t("Open", "Terbuka"),
+        prize: t("Lorem prize TBA", "Hadiah menyusul"), slots: t("Open", "Terbuka"),
         blurb: t("Standing up only. Rhythm, character, attack.", "Hanya berdiri. Ritme, karakter, serangan."),
       },
       {
         slug: "footwork", day: 2, name: "Footwork",
         unit: t("Solo"), format: t("Prelims → Top 16 bracket", "Prelim → bracket Top 16"), eligibility: t("Open to all", "Terbuka untuk semua"),
-        prize: t("Trip to 6Kamenz Anniversary, Bangkok", "Tiket ke 6Kamenz Anniversary, Bangkok"), slots: t("Open", "Terbuka"),
+        prize: t("Lorem prize TBA", "Hadiah menyusul"), slots: t("Open", "Terbuka"),
         blurb: t("Down on the floor. Speed, control, foundation.", "Di lantai. Kecepatan, kontrol, fondasi."),
       },
     ] as Category[],
@@ -311,7 +298,7 @@ export const defaults = {
   },
 
   about: {
-    meta: { title: t("About", "Tentang"), description: t("The story of Kalcer Jam, Anak Kalcer and the 6Kamenz partnership.", "Cerita Kalcer Jam, Anak Kalcer dan kemitraan 6Kamenz.") } as PageMeta,
+    meta: { title: t("About", "Tentang"), description: t("The story of Kalcer Jam and Anak Kalcer.", "Cerita Kalcer Jam dan Anak Kalcer.") } as PageMeta,
     kicker: t("Roots, not just competition", "Akar, bukan sekadar kompetisi"),
     title: t("Our story", "Cerita kami"),
     intro: t("Kalcer Jam is the yearly homecoming for breaking in Semarang — the day the whole scene comes back to the circle.", "Kalcer Jam adalah pulang kampung tahunan breaking di Semarang — hari ketika seluruh skena kembali ke lingkaran."),
@@ -325,17 +312,11 @@ export const defaults = {
     photoCredit: "@bonaventurafajar",
     crewTag: t("Anak Kalcer"),
     crew: [{ name: "Fird", photo: "" }, { name: "Joker", photo: "" }, { name: "Senor", photo: "" }],
-    partnerTag: t("× 6Kamenz"),
-    partnerMark: "6K",
-    partnerBody: t(
-      "Our partnership with 6Kamenz connects Semarang to Bangkok. Main Event winners fly to the 6Kamenz Anniversary. Lorem ipsum dolor sit amet, consectetur adipiscing elit.",
-      "Kemitraan dengan 6Kamenz menghubungkan Semarang dan Bangkok. Pemenang Main Event terbang ke 6Kamenz Anniversary. Lorem ipsum dolor sit amet, consectetur adipiscing elit.",
-    ),
     timelineTag: t("Timeline", "Linimasa"),
     history: [
       { year: "2025", title: t("The first jam", "Jam pertama"), body: t("Lorem ipsum dolor sit amet, consectetur adipiscing elit. Winners, photos and press release go here.", "Lorem ipsum dolor sit amet, consectetur adipiscing elit. Pemenang, foto dan rilis pers di sini.") },
-      { year: "2026", title: t("Kalcer Jam × 6Kamenz"), body: t("31 dancers registered. 7 to Smoke on a paper race-to-7 sheet. Lorem ipsum dolor sit amet.", "31 dancer mendaftar. 7 to Smoke dicatat di kertas. Lorem ipsum dolor sit amet.") },
-      { year: "2027", title: t("Road to Bangkok"), body: t("Two days, eight categories, four tickets to Bangkok.", "Dua hari, delapan kategori, empat tiket ke Bangkok.") },
+      { year: "2026", title: t("Kalcer Jam 2026"), body: t("31 dancers registered. 7 to Smoke on a paper race-to-7 sheet. Lorem ipsum dolor sit amet.", "31 dancer mendaftar. 7 to Smoke dicatat di kertas. Lorem ipsum dolor sit amet.") },
+      { year: "2027", title: t("Kalcer Jam 2027"), body: t("Two days, eight categories.", "Dua hari, delapan kategori.") },
     ],
   },
 
@@ -346,7 +327,6 @@ export const defaults = {
     tiers: [
       { tier: t("Title"), showOnHome: true, logos: [{ name: "", logo: "", url: "" }] },
       { tier: t("Day Partner"), showOnHome: true, logos: [{ name: "", logo: "", url: "" }, { name: "", logo: "", url: "" }] },
-      { tier: t("Road to Bangkok"), showOnHome: true, logos: [{ name: "", logo: "", url: "" }] },
       { tier: t("Category", "Kategori"), showOnHome: true, logos: [{ name: "", logo: "", url: "" }, { name: "", logo: "", url: "" }, { name: "", logo: "", url: "" }, { name: "", logo: "", url: "" }] },
       { tier: t("Supporting", "Pendukung"), showOnHome: false, logos: Array.from({ length: 6 }, () => ({ name: "", logo: "", url: "" })) },
       { tier: t("Community & Media", "Komunitas & Media"), showOnHome: false, logos: Array.from({ length: 8 }, () => ({ name: "", logo: "", url: "" })) },
@@ -387,7 +367,6 @@ export const defaults = {
     kicker: t("From the crew", "Dari kru"),
     title: t("News", "Berita"),
     posts: [
-      { date: "2027-02-01", tag: t("Road to Bangkok"), title: t("Four tickets to the 6Kamenz Anniversary", "Empat tiket ke 6Kamenz Anniversary"), body: t("Lorem ipsum dolor sit amet, consectetur adipiscing elit. Duis aute irure dolor in reprehenderit."), image: "" },
       { date: "2027-01-15", tag: t("Lineup"), title: t("First judge reveal — coming soon", "Reveal juri pertama — segera"), body: t("Lorem ipsum dolor sit amet, consectetur adipiscing elit. Ut enim ad minim veniam, quis nostrud."), image: "" },
       { date: "2026-12-01", tag: t("Announcement", "Pengumuman"), title: t("Kalcer Jam 2027 is official", "Kalcer Jam 2027 resmi digelar"), body: t("Lorem ipsum dolor sit amet, consectetur adipiscing elit. Sed do eiusmod tempor incididunt ut labore."), image: "" },
     ],

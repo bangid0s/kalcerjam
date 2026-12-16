@@ -3,16 +3,18 @@ import { href, tx } from "@/lib/i18n";
 import { getLang } from "@/lib/meta";
 import { getContent } from "@/lib/cms";
 import { SectionTag, SponsorLogo } from "@/components/bits";
-import { Countdown } from "@/components/client";
-import { youtubeId, youtubeBackgroundSrc } from "@/lib/youtube";
+import { Countdown, HeroVideo } from "@/components/client";
+import { youtubeId, youtubeBackgroundSrc, youtubeStart } from "@/lib/youtube";
 
 const section = "mx-auto mt-24 max-w-7xl px-4 md:mt-32 md:px-8";
 const h2 = "display mt-6 text-[clamp(3rem,9vw,7rem)]";
 const card = "rounded-2xl p-6 md:p-10";
 
 /** Full-bleed image and/or muted looping YouTube video behind the hero, tinted with Kalcer green. */
-function HeroMedia({ image, video, overlay }: { image: string; video: string; overlay: number }) {
+function HeroMedia({ image, video, videoStart, overlay }: { image: string; video: string; videoStart: number; overlay: number }) {
   const id = youtubeId(video);
+  // Start time: the admin field wins; otherwise the link's own ?t=34.
+  const start = Number.isFinite(videoStart) && videoStart > 0 ? Math.floor(videoStart) : youtubeStart(video);
   if (!id && !image) return null;
   const tint = Math.min(100, Math.max(0, Number.isFinite(overlay) ? overlay : 60)) / 100;
   return (
@@ -24,12 +26,9 @@ function HeroMedia({ image, video, overlay }: { image: string; video: string; ov
       {id && (
         // Sized to cover the box at 16:9 whatever its shape, like object-fit: cover. Hidden for
         // reduced-motion visitors, who get the still image instead.
-        <iframe
-          src={youtubeBackgroundSrc(id)}
-          title="Background video"
-          tabIndex={-1}
-          allow="autoplay; encrypted-media; picture-in-picture"
-          referrerPolicy="strict-origin-when-cross-origin"
+        <HeroVideo
+          src={youtubeBackgroundSrc(id, start)}
+          start={start}
           className="absolute left-1/2 top-1/2 h-[max(100cqh,56.25cqw)] w-[max(100cqw,177.78cqh)] -translate-x-1/2 -translate-y-1/2 border-0 motion-reduce:hidden"
         />
       )}
@@ -73,12 +72,12 @@ export default async function Home({ params }: PageProps<"/[lang]">) {
 
       {/* ───── HERO: event banner. Steps left, logo over the year, info panel along the bottom. ───── */}
       <section className="relative isolate overflow-hidden bg-kj pt-24 md:pt-28">
-        <HeroMedia image={h.hero.image} video={h.hero.video} overlay={h.hero.overlay} />
+        <HeroMedia image={h.hero.image} video={h.hero.video} videoStart={h.hero.videoStart} overlay={h.hero.overlay} />
         <div className="mx-auto flex max-w-7xl flex-col gap-10 px-4 pb-6 md:px-8 md:pb-10 lg:block">
           <div className="contents lg:grid lg:grid-cols-[16rem_1fr] lg:gap-12">
             <div className="lg:col-start-2 lg:row-start-1">
               <div className="flex items-center justify-end gap-3">
-                <p className="label text-right">{x(ui.presents)}<br />× 6Kamenz</p>
+                <p className="label text-right">{x(ui.presents)}</p>
                 <span aria-hidden className="h-9 w-[4.5rem] [background:repeating-conic-gradient(var(--color-ink)_0_25%,transparent_0_50%)_0_0/18px_18px]" />
               </div>
               <p aria-hidden className="display mt-2 select-none text-center text-[clamp(8rem,34vw,26rem)] leading-[.82] text-white">2027</p>
@@ -171,28 +170,6 @@ export default async function Home({ params }: PageProps<"/[lang]">) {
           })}
         </div>
         <Link href={href(lang, "/2027/categories")} className="btn btn-ghost mt-8">{x(ui.allCategories)}</Link>
-      </section>
-
-      {/* ───── ROAD TO BANGKOK: boarding pass ───── */}
-      <section className={section}>
-        <SectionTag>{x(h.bangkokTag)}</SectionTag>
-        <div className="mt-10 grid overflow-hidden rounded-2xl bg-ink text-white md:grid-cols-[1fr_auto_18rem]">
-          <div className="p-6 md:p-12">
-            <p className="label text-white/70">{x(h.bangkokKicker)}</p>
-            <div className="mt-5 flex items-center gap-4 text-kj md:gap-8">
-              <div><p className="display text-6xl sm:text-7xl md:text-9xl">{h.bangkokFrom.code}</p><p className="label mt-1 text-white">{h.bangkokFrom.city}</p></div>
-              <svg viewBox="0 0 64 24" className="h-8 w-16 shrink-0 md:h-12 md:w-28" aria-hidden><path d="M0 12h52M44 4l10 8-10 8" stroke="currentColor" strokeWidth="3" fill="none" /></svg>
-              <div><p className="display text-6xl sm:text-7xl md:text-9xl">{h.bangkokTo.code}</p><p className="label mt-1 text-white">{h.bangkokTo.city}</p></div>
-            </div>
-            <p className="mt-8 max-w-xl text-lg text-white/80">{x(h.bangkokBody)}</p>
-          </div>
-          <div className="hidden border-l-2 border-dashed border-white/30 md:block" aria-hidden />
-          <dl className="grid grid-cols-2 border-t-2 border-dashed border-white/30 md:grid-cols-1 md:border-t-0">
-            {h.bangkokStats.map((st, i) => (
-              <div key={i} className="px-6 py-4 md:border-t md:border-white/15 md:first:border-t-0"><dt className="label text-white/60">{x(st.label)}</dt><dd className="display mt-1 text-3xl">{st.value}</dd></div>
-            ))}
-          </dl>
-        </div>
       </section>
 
       {/* ───── 7 TO SMOKE ───── */}

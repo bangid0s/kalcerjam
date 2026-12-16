@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { youtubeId, youtubeBackgroundSrc } from "./youtube.ts";
+import { youtubeId, youtubeBackgroundSrc, youtubeStart } from "./youtube.ts";
 
 const ID = "dQw4w9WgXcQ";
 
@@ -34,4 +34,23 @@ test("background embed is muted, autoplaying and loops itself", () => {
   assert.equal(u.searchParams.get("mute"), "1");
   assert.equal(u.searchParams.get("loop"), "1");
   assert.equal(u.searchParams.get("playlist"), ID);
+});
+
+test("reads the start time from a link", () => {
+  assert.equal(youtubeStart(`https://youtu.be/${ID}?t=34&is=abc`), 34);
+  assert.equal(youtubeStart(`https://www.youtube.com/watch?v=${ID}&t=34s`), 34);
+  assert.equal(youtubeStart(`https://www.youtube.com/watch?v=${ID}&t=1m34s`), 94);
+  assert.equal(youtubeStart(`https://www.youtube.com/embed/${ID}?start=90`), 90);
+  assert.equal(youtubeStart(`https://youtu.be/${ID}`), 0);
+  assert.equal(youtubeStart(ID), 0);
+  assert.equal(youtubeStart(""), 0);
+});
+
+test("a start time starts there and hands looping to the page", () => {
+  const u = new URL(youtubeBackgroundSrc(ID, 34));
+  assert.equal(u.searchParams.get("start"), "34");
+  assert.equal(u.searchParams.get("enablejsapi"), "1");
+  assert.equal(u.searchParams.get("mute"), "1");
+  assert.equal(u.searchParams.get("loop"), null);
+  assert.equal(new URL(youtubeBackgroundSrc(ID, 0)).searchParams.get("start"), null);
 });

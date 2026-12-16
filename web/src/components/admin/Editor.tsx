@@ -41,6 +41,7 @@ const FIELD_HELP: Record<string, string> = {
   paymentCheckNote: "Tells dancers how long checking a payment takes, under the Send button.",
   url: "Optional",
   video: "YouTube link (watch, youtu.be, shorts or embed). Plays muted on loop behind the hero. Empty = image only.",
+  videoStart: "Second the video starts at, and loops back to (34 = 0:34). 0 = use the link's ?t= time, or the beginning.",
   overlay: "How much Kalcer green covers the hero media. Higher is easier to read.",
   slug: "Used in links and to match registrations. Changing it detaches existing entries.",
 };

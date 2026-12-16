@@ -1,6 +1,6 @@
 "use client";
 
-import { useActionState, useEffect, useMemo, useState } from "react";
+import { useActionState, useEffect, useMemo, useRef, useState } from "react";
 import { submitRsvp, type RsvpState } from "@/app/[lang]/actions";
 import { tx, type Lang, type T } from "@/lib/i18n";
 
@@ -26,6 +26,47 @@ export function Countdown({ to, units }: { to: string; units: string[] }) {
         </div>
       ))}
     </div>
+  );
+}
+
+/** Hero background video. With a start time it loops itself: when YouTube reports the video
+ *  ended, it seeks back to `start` and plays again (YouTube's own loop would rewind to 0). */
+export function HeroVideo({ src, start, className }: { src: string; start: number; className?: string }) {
+  const ref = useRef<HTMLIFrameElement>(null);
+  useEffect(() => {
+    if (!(start > 0)) return;
+    const frame = ref.current;
+    if (!frame) return;
+    const send = (msg: object) => frame.contentWindow?.postMessage(JSON.stringify(msg), "*");
+    let heard = false;
+    const onMessage = (e: MessageEvent) => {
+      if (e.source !== frame.contentWindow || typeof e.data !== "string") return;
+      let d: { event?: string; info?: unknown };
+      try { d = JSON.parse(e.data); } catch { return; }
+      heard = true;
+      const state = d.event === "onStateChange" ? d.info : d.event === "infoDelivery" ? (d.info as { playerState?: number } | null)?.playerState : undefined;
+      if (state === 0) {
+        send({ event: "command", func: "seekTo", args: [start, true] });
+        send({ event: "command", func: "playVideo", args: [] });
+      }
+    };
+    window.addEventListener("message", onMessage);
+    // Ask the player to report its state; repeat until it answers, since it may still be loading.
+    const hello = () => send({ event: "listening", id: "hero", channel: "widget" });
+    frame.addEventListener("load", hello);
+    const poll = setInterval(() => (heard ? clearInterval(poll) : hello()), 1000);
+    return () => { window.removeEventListener("message", onMessage); frame.removeEventListener("load", hello); clearInterval(poll); };
+  }, [start]);
+  return (
+    <iframe
+      ref={ref}
+      src={src}
+      title="Background video"
+      tabIndex={-1}
+      allow="autoplay; encrypted-media; picture-in-picture"
+      referrerPolicy="strict-origin-when-cross-origin"
+      className={className}
+    />
   );
 }
 
