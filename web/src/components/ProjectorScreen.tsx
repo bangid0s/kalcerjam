@@ -190,7 +190,7 @@ export function ProjectorScreen({ logo, logoOnLight, logoOnLightFilter, name }: 
             <div key={panels[at].key} className="kj-pop" style={{ zoom }}>{panels[at].node}</div>
           </div>
           {panels.length > 1 && (
-            <ol className="flex gap-[1.5vw] py-[1.5vh] text-[1.8vh]" aria-label="Boards on rotation">
+            <ol className="flex gap-[2vw] py-[1.5vh] text-[2.2vh]" aria-label="Boards on rotation">
               {panels.map((p, i) => (
                 <li key={p.key} className={`border-t-4 pt-[.6vh] font-semibold ${i === at ? (th.light ? "border-ink" : "border-kj") : `${th.line} ${th.muted}`}`}>{p.name}</li>
               ))}
@@ -211,7 +211,8 @@ export function ProjectorScreen({ logo, logoOnLight, logoOnLightFilter, name }: 
           {next.map((b, i) => (
             <div key={b.id} className={`min-w-0 ${i === 0 ? "" : th.muted}`}>
               <p className={`truncate text-[1.8vh] ${th.muted}`}>{titleLine(stageTitle(board, b))}</p>
-              <p className={`display truncate leading-none ${i === 0 ? "text-[4.4vh]" : "text-[3.2vh]"}`}>{matchup(board, b)}</p>
+              {/* Same row height for every slot, so the small labels line up across the bar. */}
+              <p className={`display flex h-[4.4vh] items-end leading-none ${i === 0 ? "text-[4.4vh]" : "text-[3.2vh]"}`}><span className="truncate">{matchup(board, b)}</span></p>
             </div>
           ))}
         </footer>
