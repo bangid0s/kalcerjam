@@ -25,7 +25,7 @@ export default async function About({ params }: PageProps<"/[lang]/about">) {
         <p>{x(a.intro)}</p>
       </PageHeader>
 
-      <section className="mx-auto mt-24 grid max-w-7xl gap-12 px-4 md:mt-32 md:px-8 lg:grid-cols-2">
+      <section className="mx-auto mt-14 grid max-w-7xl gap-12 px-4 md:mt-20 md:px-8 lg:grid-cols-2">
         <div className="space-y-5 text-lg text-ink/85">
           <p className="display text-5xl text-ink md:text-6xl">{x(a.tagline)}</p>
           {a.paragraphs.map((p, i) => <p key={i}>{x(p)}</p>)}

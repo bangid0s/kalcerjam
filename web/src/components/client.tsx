@@ -5,7 +5,7 @@ import { submitRsvp, type RsvpState } from "@/app/[lang]/actions";
 import { tx, type Lang, type T } from "@/lib/i18n";
 import { Ico } from "./bits";
 
-export function Countdown({ to, units }: { to: string; units: string[] }) {
+export function Countdown({ to, units, inline = false }: { to: string; units: string[]; inline?: boolean }) {
   const target = useMemo(() => new Date(to).getTime(), [to]);
   const [now, setNow] = useState<number | null>(null);
   useEffect(() => {
@@ -16,14 +16,26 @@ export function Countdown({ to, units }: { to: string; units: string[] }) {
   }, []);
   const left = Math.max(0, target - (now ?? target));
   const parts = [Math.floor(left / 864e5), Math.floor(left / 36e5) % 24, Math.floor(left / 6e4) % 60, Math.floor(left / 1e3) % 60];
+  const label = now === null ? undefined : parts.map((v, i) => `${v} ${units[i]}`).join(", ");
+  const digits = (v: number, i: number) => (now === null ? "--" : String(v).padStart(i === 0 ? 3 : 2, "0"));
+  // Inline: digits on a dark band, units underneath, no tiles. Used inside the home hero's info band.
+  if (inline) {
+    return (
+      <div className="flex items-start gap-3 sm:gap-4" role="timer" aria-live="off" aria-label={label}>
+        {parts.map((v, i) => (
+          <div key={i} aria-hidden className="text-center">
+            <div className="display text-4xl tabular-nums text-kj md:text-5xl">{digits(v, i)}</div>
+            <div className="label mt-1 text-[.7rem] text-paper/60">{units[i]}</div>
+          </div>
+        ))}
+      </div>
+    );
+  }
   return (
-    <div className="grid grid-cols-4 gap-1.5 sm:gap-2" role="timer" aria-live="off"
-      aria-label={now === null ? undefined : parts.map((v, i) => `${v} ${units[i]}`).join(", ")}>
+    <div className="grid grid-cols-4 gap-1.5 sm:gap-2" role="timer" aria-live="off" aria-label={label}>
       {parts.map((v, i) => (
         <div key={i} aria-hidden className="overflow-hidden rounded-xl border-2 border-ink bg-ink text-center text-paper">
-          <div className="display px-1 pb-1 pt-2 text-[clamp(2rem,7vw,3.75rem)] tabular-nums text-kj">
-            {now === null ? "--" : String(v).padStart(i === 0 ? 3 : 2, "0")}
-          </div>
+          <div className="display px-1 pb-1 pt-2 text-[clamp(2rem,7vw,3.75rem)] tabular-nums text-kj">{digits(v, i)}</div>
           <div className="label bg-paper py-1 text-[.7rem] text-ink">{units[i]}</div>
         </div>
       ))}

@@ -13,7 +13,7 @@ export default async function Rules({ params }: PageProps<"/[lang]/2027/rules">)
     <>
       <PageHeader kicker={x(r.kicker)} title={x(r.title)} />
 
-      <section className="mx-auto mt-24 grid max-w-7xl gap-16 px-4 md:mt-32 md:px-8 lg:grid-cols-2">
+      <section className="mx-auto mt-14 grid max-w-7xl gap-16 px-4 md:mt-20 md:px-8 lg:grid-cols-2">
         <div>
           <SectionTag>{x(r.battleTag)}</SectionTag>
           <ol className="mt-8 border-t border-ink/20">
