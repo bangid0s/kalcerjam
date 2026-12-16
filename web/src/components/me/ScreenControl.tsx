@@ -31,12 +31,20 @@ export function ScreenControl({ board, reload }: { board: Board; reload: () => P
   const chip = (on: boolean) => `rounded-full border-2 px-3 py-1.5 text-sm font-bold disabled:opacity-40 ${on ? "border-ink bg-ink text-paper" : "border-ink/20 bg-white hover:border-ink"}`;
 
   return (
-    <section className="rounded-2xl bg-white p-4">
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <h2 className="display text-2xl">Big screen</h2>
-        <a href="/screen" target="_blank" rel="noreferrer" className="text-sm font-semibold underline">Open /screen ↗</a>
-      </div>
-      {note && <div className="mt-2">{note}</div>}
+    // Collapsed by default: set once before doors, then only touched for breaks. The summary line says what the screen is doing now.
+    <details className="group rounded-2xl bg-white">
+      <summary className="flex min-h-14 cursor-pointer list-none items-center justify-between gap-3 px-4 py-3 [&::-webkit-details-marker]:hidden">
+        <span className="min-w-0">
+          <span className="display block text-2xl">Big screen</span>
+          <span className="block truncate text-sm text-ink/60">{VIEWS.find(([v]) => v === cur.view)?.[1] ?? cur.view} · {all ? "All categories" : `${cur.cats.length} ${cur.cats.length === 1 ? "category" : "categories"}`} · {cur.theme === "light" ? "Light" : "Dark"}</span>
+        </span>
+        <span className="flex shrink-0 items-center gap-3">
+          <a href="/screen" target="_blank" rel="noreferrer" onClick={(e) => e.stopPropagation()} className="text-sm font-semibold underline">Open /screen ↗</a>
+          <svg aria-hidden viewBox="0 0 24 24" className="h-5 w-5 transition-transform group-open:rotate-180" fill="none" stroke="currentColor" strokeWidth="2"><path d="m6 9 6 6 6-6" /></svg>
+        </span>
+      </summary>
+      <div className="border-t border-ink/10 px-4 pb-4">
+      {note && <div className="mt-3">{note}</div>}
 
       <p className="label mt-3 text-ink/55">Categories on the screen</p>
       <div className="mt-1 flex flex-wrap gap-1.5">
@@ -47,7 +55,7 @@ export function ScreenControl({ board, reload }: { board: Board; reload: () => P
       </div>
 
       <p className="label mt-4 text-ink/55">Show</p>
-      <div className="mt-1 grid gap-1.5 sm:grid-cols-4">
+      <div className="mt-1 grid gap-1.5 sm:grid-cols-2">
         {VIEWS.map(([v, label, hint]) => (
           <button key={v} disabled={busy} onClick={() => cur.view !== v && save({ view: v })} title={hint}
             className={`rounded-xl border-2 p-2 text-left disabled:opacity-40 ${cur.view === v ? "border-ink bg-ink text-paper" : "border-ink/20 hover:border-ink"}`}>
@@ -63,6 +71,7 @@ export function ScreenControl({ board, reload }: { board: Board; reload: () => P
         <Btn kind={cur.theme === "dark" ? "ink" : "ghost"} disabled={busy} onClick={() => cur.theme !== "dark" && save({ theme: "dark" })}>Dark (LED wall / dark venue)</Btn>
       </div>
       {!all && <div className="mt-3"><Notice kind="info">Only {cur.cats.length === 1 ? "this category is" : "these categories are"} on the screen. Battles in other categories still run, they just don&apos;t show.</Notice></div>}
-    </section>
+      </div>
+    </details>
   );
 }

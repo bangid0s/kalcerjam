@@ -123,25 +123,25 @@ function Signed({ session, site, lang, setLang }: { session: Session; site: Site
   return (
     <div className="min-h-screen pb-16">
       <header className="sticky top-0 z-30 bg-ink text-paper">
-        <div className="mx-auto flex max-w-6xl flex-wrap items-center gap-x-4 gap-y-2 px-4 py-3">
+        <div className="mx-auto flex max-w-6xl items-center gap-x-3 px-4 py-2.5 sm:gap-x-4">
           <Link href="/" aria-label={t("backToSite")}>
             {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img src={site.brand.logo} alt={site.brand.name} className="max-h-10 w-24 object-contain" />
+            <img src={site.brand.logo} alt={site.brand.name} className="max-h-10 w-20 object-contain sm:w-24" />
           </Link>
-          <span className="rounded-full bg-kj px-2.5 py-0.5 text-xs font-bold text-ink">{VIEW_LABEL[current]}</span>
+          {views.length === 0 && <span className="rounded-full bg-kj px-2.5 py-0.5 text-xs font-bold text-ink">{VIEW_LABEL[current]}</span>}
           {views.length > 0 && (
-            <label className="flex items-center gap-2 text-xs text-paper/60">
-              View as
-              <select value={current} onChange={(e) => setView(e.target.value as View)} className="rounded bg-ink-2 px-2 py-1 text-sm text-paper">
+            <label className="flex min-w-0 items-center gap-2 text-xs text-paper/60">
+              <span className="sr-only sm:not-sr-only">View as</span>
+              <select value={current} onChange={(e) => setView(e.target.value as View)} className="min-h-9 max-w-[7.5rem] rounded bg-ink-2 px-2 py-1 text-sm text-paper sm:max-w-none">
                 {views.map((v) => <option key={v} value={v}>{VIEW_LABEL[v]}</option>)}
               </select>
             </label>
           )}
-          <div className="ml-auto flex items-center gap-3 text-sm">
+          <div className="ml-auto flex shrink-0 items-center gap-1 text-sm sm:gap-3">
             {isSuper && <Link href="/admin" className="font-semibold text-kj hover:underline">Site editor</Link>}
-            <button onClick={() => setLang(lang === "en" ? "id" : "en")} className="font-semibold text-paper/75 hover:text-paper">{lang === "en" ? "ID" : "EN"}</button>
+            <button onClick={() => setLang(lang === "en" ? "id" : "en")} className="min-h-11 px-2 font-semibold text-paper/75 hover:text-paper">{lang === "en" ? "ID" : "EN"}</button>
             <span className="hidden max-w-[14rem] truncate text-paper/50 sm:inline">{session.user.email}</span>
-            <button onClick={() => sb().auth.signOut()} className="font-semibold text-paper/75 hover:text-paper">{t("signOut")}</button>
+            <button onClick={() => sb().auth.signOut()} className="min-h-11 whitespace-nowrap px-2 font-semibold text-paper/75 hover:text-paper">{t("signOut")}</button>
           </div>
         </div>
       </header>

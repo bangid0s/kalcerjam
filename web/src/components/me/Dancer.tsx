@@ -357,7 +357,7 @@ function PaymentStep({ profile, mine, site, reload, lang, onBack, onDone, hasEnt
         <div className="mt-5 space-y-4">
           <div>
             <span className="mb-1 block text-sm font-bold">{t("method")}</span>
-            <div className="grid grid-cols-2 gap-2">
+            <div className="grid grid-cols-2 gap-2 [&>*:last-child:nth-child(odd)]:col-span-2">
               {METHODS.map((m) => (
                 <button key={m} onClick={() => setMethod(m)} aria-pressed={method === m}
                   className={`min-h-12 rounded-2xl px-3 text-sm font-bold ${method === m ? "bg-ink text-paper" : "border-2 border-ink/15 bg-white"}`}>{m}</button>
