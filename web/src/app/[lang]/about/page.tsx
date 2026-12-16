@@ -39,14 +39,6 @@ export default async function About({ params }: PageProps<"/[lang]/about">) {
       </section>
 
       <section className="mx-auto mt-24 max-w-7xl px-4 md:mt-32 md:px-8">
-        <SectionTag>{x(a.partnerTag)}</SectionTag>
-        <div className="mt-8 grid gap-8 md:grid-cols-[auto_1fr] md:items-center">
-          <p className="display text-[clamp(4rem,14vw,9rem)] text-ink">{a.partnerMark}</p>
-          <p className="max-w-2xl text-lg text-ink/85">{x(a.partnerBody)}</p>
-        </div>
-      </section>
-
-      <section className="mx-auto mt-24 max-w-7xl px-4 md:mt-32 md:px-8">
         <SectionTag>{x(a.timelineTag)}</SectionTag>
         <ol className="mt-10 border-l-2 border-ink/20">
           {a.history.map((h, i) => (

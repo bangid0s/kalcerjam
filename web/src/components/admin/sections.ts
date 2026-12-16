@@ -75,11 +75,11 @@ export type Group = { id: string; title: string; keys: string[] };
 
 const HEADER = new Set(["kicker", "title", "intro", "tagline"]);
 const PREFIX_TITLE: Record<string, string> = {
-  bangkok: "Road to Bangkok", smoke: "7 to Smoke", fee: "Fee box", fight: "Fight card", how: "How to enter", numbers: "Numbers",
+  smoke: "7 to Smoke", fee: "Fee box", fight: "Fight card", how: "How to enter", numbers: "Numbers",
   dates: "Dates & city", city: "Dates & city", info: "Info lines", countdown: "Countdown", news: "News strip", sponsors: "Sponsors strip",
   venue: "Venue", rundown: "Rundown", travel: "Travel link", categories: "Categories link", battle: "Battle rules", conduct: "Code of conduct",
   refund: "Refunds", now: "Now on stage", next: "Up next", stream: "Stream", brackets: "Brackets", bracket: "Brackets", rounds: "Brackets",
-  photo: "Photo", crew: "Crew", partner: "Partner", timeline: "Timeline", history: "Timeline", cta: "Call to action", shot: "Credits",
+  photo: "Photo", crew: "Crew", timeline: "Timeline", history: "Timeline", cta: "Call to action", shot: "Credits",
   dancers: "Dancers", status: "Status box", spectators: "Spectators", rsvp: "Spectators", form: "RSVP form", payment: "Payment",
   guests: "International guests", email: "Email", instagram: "Instagram", search: "Search", empty: "Search",
   label: "Card labels", footnote: "Footnotes", list: "Categories", items: "Items", posts: "Posts", blocks: "Blocks", years: "Photos by year", tiers: "Sponsor tiers", groups: "Groups",

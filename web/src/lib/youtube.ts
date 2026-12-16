@@ -23,14 +23,32 @@ export function youtubeId(input: string): string | null {
   return id && /^[\w-]{11}$/.test(id) ? id : null;
 }
 
-/** Muted, chrome-less, looping embed. Browsers only autoplay muted video; `playlist` = the same
- *  id is what makes a single video loop. */
-export function youtubeBackgroundSrc(id: string): string {
+/** Start time in whole seconds from a link's `t=` or `start=` (34, 34s, 1m34s, 1h2m3s); 0 if none. */
+export function youtubeStart(input: string): number {
+  let u: URL;
+  try {
+    const s = input.trim();
+    u = new URL(/^https?:\/\//i.test(s) ? s : `https://${s}`);
+  } catch {
+    return 0;
+  }
+  const raw = (u.searchParams.get("t") ?? u.searchParams.get("start") ?? new URLSearchParams(u.hash.slice(1)).get("t") ?? "").trim();
+  if (/^\d+s?$/.test(raw)) return parseInt(raw, 10);
+  const m = raw.match(/^(?:(\d+)h)?(?:(\d+)m)?(?:(\d+)s)?$/);
+  if (!raw || !m) return 0;
+  return (Number(m[1] ?? 0) * 3600) + (Number(m[2] ?? 0) * 60) + Number(m[3] ?? 0);
+}
+
+/** Muted, chrome-less, looping embed. Browsers only autoplay muted video.
+ *  From 0: `playlist` = the same id is what makes a single video loop.
+ *  From a start time: YouTube's own loop would rewind to 0, so the embed opens the JS API instead
+ *  and the page seeks back to `start` each time the video ends (see HeroVideo). */
+export function youtubeBackgroundSrc(id: string, start = 0): string {
+  const from = Math.max(0, Math.floor(Number.isFinite(start) ? start : 0));
   const q = new URLSearchParams({
     autoplay: "1",
     mute: "1",
-    loop: "1",
-    playlist: id,
+    ...(from > 0 ? { start: String(from), enablejsapi: "1" } : { loop: "1", playlist: id }),
     controls: "0",
     playsinline: "1",
     rel: "0",
