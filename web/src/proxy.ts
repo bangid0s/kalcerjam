@@ -4,6 +4,9 @@ import { NextResponse, type NextRequest } from "next/server";
 export function proxy(request: NextRequest) {
   const { pathname } = request.nextUrl;
   if (pathname === "/id" || pathname.startsWith("/id/")) return;
+  // Share cards are linked at /en/opengraph-image; serve them there instead of redirecting,
+  // since some link previewers do not follow redirects.
+  if (pathname === "/en/opengraph-image") return;
   if (pathname === "/en" || pathname.startsWith("/en/")) {
     const url = request.nextUrl.clone();
     url.pathname = pathname.slice(3) || "/";

@@ -27,7 +27,7 @@ export function Photo({ src, alt, credit, className = "" }: { src?: string; alt:
           <span className="label text-center text-ink/40">{alt}</span>
         </div>
       )}
-      {credit && <figcaption className="label absolute bottom-2 left-2 text-[.7rem] text-ink/60">{credit}</figcaption>}
+      {credit && <figcaption className={`label absolute bottom-2 left-2 text-[.7rem] ${src ? "rounded bg-ink/60 px-1.5 py-0.5 text-white" : "text-ink/60"}`}>{credit}</figcaption>}
     </figure>
   );
 }
