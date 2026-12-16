@@ -360,7 +360,21 @@ export const defaults = {
           { image: "/img/2026/crew-huddle.webp", alt: "Kalcer Jam 2026: crew huddle", credit: "@bonaventurafajar", size: "wide" },
         ],
       },
-      { year: "2025", photos: [] as { image: string; alt: string; credit: string; size: string }[] },
+      {
+        year: "2025",
+        photos: [
+          { image: "/img/2025/crew-night.webp", alt: "Kalcer Jam 2025: the whole jam under the neon", credit: "", size: "tall" },
+          { image: "/img/2025/airfreeze.webp", alt: "Kalcer Jam 2025: air freeze", credit: "", size: "tall" },
+          { image: "/img/2025/stained-glass.webp", alt: "Kalcer Jam 2025: toprock under the stained glass", credit: "", size: "tall" },
+          { image: "/img/2025/judges.webp", alt: "Kalcer Jam 2025: the judges", credit: "", size: "tall" },
+          { image: "/img/2025/crew.webp", alt: "Kalcer Jam 2025: the crew", credit: "", size: "normal" },
+          { image: "/img/2025/dj.webp", alt: "Kalcer Jam 2025: on the decks", credit: "", size: "normal" },
+          { image: "/img/2025/freeze.webp", alt: "Kalcer Jam 2025: freeze", credit: "", size: "tall" },
+          { image: "/img/2025/anak-kalcer.webp", alt: "Kalcer Jam 2025: Anak Kalcer", credit: "", size: "tall" },
+          { image: "/img/2025/winners.webp", alt: "Kalcer Jam 2025: the winners", credit: "", size: "normal" },
+          { image: "/img/2025/crowd.webp", alt: "Kalcer Jam 2025: the crowd", credit: "", size: "normal" },
+        ],
+      },
     ],
   },
 
