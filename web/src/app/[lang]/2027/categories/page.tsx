@@ -26,8 +26,8 @@ export default async function Categories({ params }: PageProps<"/[lang]/2027/cat
         <p>{x(p.intro)}</p>
       </PageHeader>
 
-      {c.event.days.map((d) => (
-        <section key={d.n} className="mx-auto mt-24 max-w-7xl px-4 md:mt-32 md:px-8">
+      {c.event.days.map((d, di) => (
+        <section key={d.n} className={`mx-auto max-w-7xl px-4 md:px-8 ${di === 0 ? "mt-14 md:mt-20" : "mt-24 md:mt-32"}`}>
           <h2 className="display flex flex-col gap-3 text-5xl md:text-7xl">
             <span className="label normal-case text-ink">{x(c.ui.day)} {d.n}, {d.date}</span>
             {x(d.title)}

@@ -14,7 +14,7 @@ export default async function Lineup({ params }: PageProps<"/[lang]/2027/lineup"
       <PageHeader kicker={x(l.kicker)} title={x(l.title)} />
 
       {l.groups.map((g, gi) => (
-        <section key={gi} className="mx-auto mt-24 max-w-7xl px-4 md:mt-32 md:px-8">
+        <section key={gi} className={`mx-auto max-w-7xl px-4 md:px-8 ${gi === 0 ? "mt-14 md:mt-20" : "mt-24 md:mt-32"}`}>
           <SectionTag>{x(g.group)}</SectionTag>
           <div className="mt-10 grid grid-cols-2 gap-x-6 gap-y-10 md:grid-cols-4">
             {g.people.map((p, i) => (

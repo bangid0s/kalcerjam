@@ -17,7 +17,7 @@ export default async function Register({ params }: PageProps<"/[lang]/register">
         <p>{x(r.intro)}</p>
       </PageHeader>
 
-      <section className="mx-auto mt-24 grid max-w-7xl gap-12 px-4 md:mt-32 md:px-8 lg:grid-cols-[1.2fr_1fr]">
+      <section className="mx-auto mt-14 grid max-w-7xl gap-12 px-4 md:mt-20 md:px-8 lg:grid-cols-[1.2fr_1fr]">
         <div>
           <SectionTag>{x(r.dancersTag)}</SectionTag>
           <ol className="mt-8 border-t border-ink/20">
@@ -30,7 +30,7 @@ export default async function Register({ params }: PageProps<"/[lang]/register">
           </ol>
         </div>
 
-        <div className="self-start">
+        <div className="self-start lg:sticky lg:top-28">
           <div className="paper p-6 md:p-10">
             <p className="label">{x(r.statusLabel)}</p>
             <p className="display mt-2 text-5xl md:text-6xl">{x(r.statusTitle)}</p>
