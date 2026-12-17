@@ -22,10 +22,18 @@ export async function getContent(): Promise<Content> {
     const rows = (await res.json()) as { key: string; value: unknown }[];
     const saved = Object.fromEntries(rows.map((r) => [r.key, r.value]));
     cacheLife("hours");
-    return mergeDeep(defaults, saved);
+    return dropRetiredLinks(mergeDeep(defaults, saved));
   } catch (err) {
     console.error("[cms] falling back to defaults:", err);
     cacheLife("minutes"); // retry soon rather than pinning the fallback
     return defaults;
   }
+}
+
+/** Pages that no longer exist. Menus saved in /admin before they went may still list them. */
+const RETIRED = new Set(["/news", "/sponsors"]);
+
+function dropRetiredLinks(c: Content): Content {
+  const keep = (items: Content["nav"]["main"]) => items.filter((n) => !RETIRED.has(n.path.toLowerCase().replace(/\/+$/, "")));
+  return { ...c, nav: { ...c.nav, main: keep(c.nav.main), more: keep(c.nav.more) } };
 }
