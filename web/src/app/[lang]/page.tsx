@@ -2,7 +2,7 @@ import Link from "next/link";
 import { href, tx } from "@/lib/i18n";
 import { getLang } from "@/lib/meta";
 import { getContent } from "@/lib/cms";
-import { Ico, SectionTag, SponsorLogo } from "@/components/bits";
+import { SectionTag, SponsorLogo } from "@/components/bits";
 import { Countdown, HeroBackdrop } from "@/components/client";
 import { resolveBrand } from "@/lib/brand";
 import { youtubeId, youtubeBackgroundSrc, youtubeStart } from "@/lib/youtube";
@@ -21,14 +21,6 @@ function HeroMedia({ image, video, videoStart, overlay, labels }: { image: strin
   return <HeroBackdrop image={image} video={id ? youtubeBackgroundSrc(id, start) : ""} start={start} tint={tint} labels={labels} />;
 }
 
-function Arrow() {
-  return (
-    <span aria-hidden className="grid h-10 w-10 shrink-0 place-items-center rounded-full border border-current transition-colors group-hover:border-kj group-hover:bg-kj group-hover:text-ink">
-      <Ico name="arrow" className="h-4 w-4" />
-    </span>
-  );
-}
-
 export default async function Home({ params }: PageProps<"/[lang]">) {
   const lang = await getLang(params);
   const c = await getContent();
@@ -36,7 +28,8 @@ export default async function Home({ params }: PageProps<"/[lang]">) {
   const brand = resolveBrand(c.brand);
   const x = (v: Parameters<typeof tx>[0]) => tx(v, lang);
   const days = c.event.days;
-  const homeLogos = c.sponsors.tiers.filter((t) => t.showOnHome).flatMap((t) => t.logos);
+  const sp = c.sponsors;
+  const tiers = sp.tiers.filter((t) => t.logos.length > 0);
 
   const jsonLd = {
     "@context": "https://schema.org",
@@ -200,33 +193,29 @@ export default async function Home({ params }: PageProps<"/[lang]">) {
         </div>
       </section>
 
-      {/* ───── NEWS + SPONSORS: supporting material, quieter and closer together. ───── */}
-      <section className={`${wrap} mt-28 md:mt-36`}>
-        <SectionTag>{x(h.newsTag)}</SectionTag>
-        <ul className="mt-6 border-b border-ink/15">
-          {c.news.posts.slice(0, 3).map((n, i) => (
-            <li key={i} className="border-t border-ink/15 py-1.5">
-              <Link href={href(lang, "/news")} className="group grid items-center gap-x-8 gap-y-2 rounded-2xl px-4 py-4 transition-colors hover:bg-ink hover:text-white md:grid-cols-[16rem_1fr_auto] md:px-6">
-                <h3 className="display text-2xl md:text-3xl">{x(n.title)}</h3>
-                <p className="max-w-xl text-sm opacity-70">{x(n.body)}</p>
-                <span className="flex items-center gap-4"><time dateTime={n.date} className="label opacity-60">{n.date}</time><Arrow /></span>
-              </Link>
-            </li>
+      {/* ───── SPONSORS: the only place they live. Title tier gets a full-width slot, each tier below gets smaller. ───── */}
+      <section id="sponsors" className={`${wrap} mt-28 scroll-mt-24 md:mt-36`}>
+        <SectionTag>{x(h.sponsorsTag)}</SectionTag>
+        <div className="mt-8 space-y-8">
+          {tiers.map((t, i) => (
+            <div key={i}>
+              <h3 className="label text-ink/60">{x(t.tier)}</h3>
+              <div className={`mt-3 grid gap-2 ${i === 0 ? "grid-cols-1" : i === 1 ? "grid-cols-2" : i === 2 ? "grid-cols-2 sm:grid-cols-4" : "grid-cols-3 sm:grid-cols-4 lg:grid-cols-6"}`}>
+                {t.logos.map((l, k) => (
+                  <SponsorLogo key={k} {...l} className={`rounded-lg ${["h-28 md:h-40", "h-24 md:h-32", "h-20 md:h-24"][i] ?? "h-16 md:h-20"}`} />
+                ))}
+              </div>
+            </div>
           ))}
-        </ul>
-      </section>
-
-      {homeLogos.length > 0 && (
-        <section className={`${wrap} mt-16 md:mt-20`}>
-          <SectionTag>{x(h.sponsorsTag)}</SectionTag>
-          <div className="mt-6 grid grid-cols-3 gap-2 sm:grid-cols-4 lg:grid-cols-6">
-            {homeLogos.map((l, i) => (
-              <SponsorLogo key={i} {...l} className="aspect-[3/2] rounded-lg" />
-            ))}
+        </div>
+        <div className={`${card} mt-10 flex flex-col gap-6 border-2 border-ink md:flex-row md:items-end md:justify-between`}>
+          <div>
+            <h3 className="display text-4xl md:text-5xl">{x(sp.ctaTitle)}</h3>
+            <p className="mt-3 max-w-xl text-ink/75">{x(sp.ctaBody)}</p>
           </div>
-          <Link href={href(lang, "/sponsors")} className="btn btn-ghost mt-6">{x(h.sponsorsCta)}</Link>
-        </section>
-      )}
+          <a href={`mailto:${s.email}?subject=${encodeURIComponent(sp.ctaEmailSubject)}`} className="btn btn-ink shrink-0">{x(sp.ctaButton)}</a>
+        </div>
+      </section>
     </>
   );
 }

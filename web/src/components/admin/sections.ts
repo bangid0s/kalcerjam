@@ -19,9 +19,8 @@ export const SECTIONS: Record<ContentKey, SectionMeta> = {
   rules: { label: "Rules", group: "Pages", icon: "rules", preview: "/2027/rules" },
   live: { label: "Live", group: "Pages", icon: "live", preview: "/live", hint: "Sample content shown before the event runs from the dashboard." },
   about: { label: "About", group: "Pages", icon: "info", preview: "/about" },
-  sponsors: { label: "Sponsors", group: "Pages", icon: "star", preview: "/sponsors" },
+  sponsors: { label: "Sponsors", group: "Pages", icon: "star", preview: "/#sponsors", hint: "Shown at the bottom of the home page, tier by tier. A tier with no logos is hidden." },
   gallery: { label: "Gallery", group: "Pages", icon: "image", preview: "/gallery" },
-  news: { label: "News", group: "Pages", icon: "news", preview: "/news", hint: "Newest first. The top three also show on the home page." },
   travel: { label: "Travel", group: "Pages", icon: "plane", preview: "/travel" },
   merch: { label: "Merch", group: "Pages", icon: "shirt", preview: "/merch" },
   faq: { label: "FAQ", group: "Pages", icon: "help", preview: "/faq" },
@@ -79,7 +78,7 @@ export type Group = { id: string; title: string; keys: string[] };
 const HEADER = new Set(["kicker", "title", "intro", "tagline"]);
 const PREFIX_TITLE: Record<string, string> = {
   smoke: "7 to Smoke", fee: "Fee box", fight: "Fight card", how: "How to enter", numbers: "Numbers",
-  dates: "Dates & city", city: "Dates & city", info: "Info lines", countdown: "Countdown", news: "News strip", sponsors: "Sponsors strip",
+  dates: "Dates & city", city: "Dates & city", info: "Info lines", countdown: "Countdown", sponsors: "Sponsors strip",
   venue: "Venue", rundown: "Rundown", travel: "Travel link", categories: "Categories link", battle: "Battle rules", conduct: "Code of conduct",
   refund: "Refunds", now: "Now on stage", next: "Up next", stream: "Stream", brackets: "Brackets", bracket: "Brackets", rounds: "Brackets",
   photo: "Photo", crew: "Crew", timeline: "Timeline", history: "Timeline", cta: "Call to action", shot: "Credits",
@@ -136,7 +135,7 @@ const OVERRIDE: Partial<Record<ContentKey, Group[]>> = {
 /** What a section's main list is called, where its key says little. */
 const LIST_TITLE: Partial<Record<ContentKey, Record<string, string>>> = {
   faq: { groups: "Questions" }, lineup: { groups: "People" }, travel: { blocks: "Travel tips" }, merch: { items: "Products" },
-  news: { posts: "Posts" }, about: { paragraphs: "Story" },
+  about: { paragraphs: "Story" },
 };
 
 const prefix = (k: string) => k.match(/^[a-z]+/)?.[0] ?? k;

@@ -69,9 +69,7 @@ export const defaults = {
       { path: "/about", label: t("About", "Tentang") },
     ] as NavItem[],
     more: [
-      { path: "/sponsors", label: t("Sponsors", "Sponsor") },
       { path: "/gallery", label: t("Gallery", "Galeri") },
-      { path: "/news", label: t("News", "Berita") },
       { path: "/travel", label: t("Travel", "Perjalanan") },
       { path: "/merch", label: t("Merch") },
       { path: "/faq", label: t("FAQ") },
@@ -157,9 +155,7 @@ export const defaults = {
       { label: t("Spectators", "Penonton"), value: t("Free entry", "Masuk gratis") },
     ],
     feeCta: t("Create your profile", "Buat profilmu"),
-    newsTag: t("Latest", "Terbaru"),
     sponsorsTag: t("Backed by", "Didukung oleh"),
-    sponsorsCta: t("Become a sponsor", "Jadi sponsor"),
   },
 
   event: {
@@ -349,16 +345,14 @@ export const defaults = {
     ],
   },
 
+  /** No page of its own: shown as the "Backed by" section at the bottom of the home page. */
   sponsors: {
-    meta: { title: t("Sponsors", "Sponsor"), description: t("The brands and communities behind Kalcer Jam 2027.", "Brand dan komunitas di balik Kalcer Jam 2027.") } as PageMeta,
-    kicker: t("Backing the scene", "Mendukung skena"),
-    title: t("Sponsors"),
     tiers: [
-      { tier: t("Title"), showOnHome: true, logos: [{ name: "", logo: "", url: "" }] },
-      { tier: t("Day Partner"), showOnHome: true, logos: [{ name: "", logo: "", url: "" }, { name: "", logo: "", url: "" }] },
-      { tier: t("Category", "Kategori"), showOnHome: true, logos: [{ name: "", logo: "", url: "" }, { name: "", logo: "", url: "" }, { name: "", logo: "", url: "" }, { name: "", logo: "", url: "" }] },
-      { tier: t("Supporting", "Pendukung"), showOnHome: false, logos: Array.from({ length: 6 }, () => ({ name: "", logo: "", url: "" })) },
-      { tier: t("Community & Media", "Komunitas & Media"), showOnHome: false, logos: Array.from({ length: 8 }, () => ({ name: "", logo: "", url: "" })) },
+      { tier: t("Title"), logos: [{ name: "", logo: "", url: "" }] },
+      { tier: t("Day Partner"), logos: [{ name: "", logo: "", url: "" }, { name: "", logo: "", url: "" }] },
+      { tier: t("Category", "Kategori"), logos: [{ name: "", logo: "", url: "" }, { name: "", logo: "", url: "" }, { name: "", logo: "", url: "" }, { name: "", logo: "", url: "" }] },
+      { tier: t("Supporting", "Pendukung"), logos: Array.from({ length: 6 }, () => ({ name: "", logo: "", url: "" })) },
+      { tier: t("Community & Media", "Komunitas & Media"), logos: Array.from({ length: 8 }, () => ({ name: "", logo: "", url: "" })) },
     ],
     ctaTitle: t("Put your name on the floor.", "Taruh namamu di lantai."),
     ctaBody: t("Logos on the big screen between every battle, on the site and on the merch. Let's talk.", "Logo di layar besar setiap jeda battle, di website dan di merch. Mari bicara."),
@@ -406,16 +400,6 @@ export const defaults = {
           { image: "/img/2025/crowd.webp", alt: "Kalcer Jam 2025: the crowd", credit: "", size: "normal" },
         ],
       },
-    ],
-  },
-
-  news: {
-    meta: { title: t("News", "Berita"), description: t("Announcements, lineup reveals and sponsor news.", "Pengumuman, reveal lineup dan kabar sponsor.") } as PageMeta,
-    kicker: t("From the crew", "Dari kru"),
-    title: t("News", "Berita"),
-    posts: [
-      { date: "2027-01-15", tag: t("Lineup"), title: t("First judge reveal — coming soon", "Reveal juri pertama — segera"), body: t("Lorem ipsum dolor sit amet, consectetur adipiscing elit. Ut enim ad minim veniam, quis nostrud."), image: "" },
-      { date: "2026-12-01", tag: t("Announcement", "Pengumuman"), title: t("Kalcer Jam 2027 is official", "Kalcer Jam 2027 resmi digelar"), body: t("Lorem ipsum dolor sit amet, consectetur adipiscing elit. Sed do eiusmod tempor incididunt ut labore."), image: "" },
     ],
   },
 
